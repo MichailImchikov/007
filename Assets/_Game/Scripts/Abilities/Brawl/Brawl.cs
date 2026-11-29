@@ -510,8 +510,21 @@ namespace FPS
 
         // ------------------------------------------------------------------ input
 
+        /// <summary>Network auto-test (NetAutoTest -netabilnew): the local human fighter walks in and attacks on its own.</summary>
+        public static bool TestAutopilot;
+
+        static BrawlInput AutoInput(Fighter f)
+        {
+            var res = new BrawlInput();
+            res.holds |= f.face > 0 ? BrawlInput.R : BrawlInput.L;
+            float now = Time.unscaledTime;
+            if (now - f.tapL > 0.22f) { f.tapL = now; res.edges |= Random.value < 0.75f ? BrawlInput.Punch : BrawlInput.Kick; }
+            return res;
+        }
+
         static BrawlInput ReadHuman(Fighter f)
         {
+            if (TestAutopilot) return AutoInput(f);
             var res = new BrawlInput();
             var k = Keyboard.current;
             var m = Mouse.current;

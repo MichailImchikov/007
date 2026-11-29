@@ -8,7 +8,7 @@ import re
 import sys
 from datetime import datetime
 
-LINE = re.compile(r"\[NetTest\] (\d\d:\d\d:\d\d\.\d) (STEP|STATE|KNIFE|TTT|PLAN)(.*)")
+LINE = re.compile(r"\[NetTest\] (\d\d:\d\d:\d\d\.\d) (STEP|STATE|KNIFE|TTT|PLAN|SHOT)(.*)")
 
 
 def ts(s):
@@ -71,7 +71,7 @@ def main():
         t1 = csteps[i + 1]["t"] if i + 1 < len(csteps) else t0.replace(second=min(59, t0.second))  # placeholder
         if i + 1 >= len(csteps):
             from datetime import timedelta
-            t1 = t0 + timedelta(seconds=25)
+            t1 = t0 + timedelta(seconds=200 if st["kind"] == "CarRace" else 25)
         ow = window(ostates, t0, t1)   # the target machine
         cw = window(cstates, t0, t1)   # the caster machine
         k = st["kind"]
@@ -136,6 +136,10 @@ def main():
                 "Build": (lambda: any(fnum(d, "pieces") >= 1 for d in me_o), "built piece on the target machine"),
                 "ButtRocket": (lambda: hp_drop(me_o), "target hit by the rocket"),
                 "SkyArena": (lambda: anyv(me_o, "arena"), "target on the arena"),
+                # -netabilnew
+                "KnifeFight": (lambda: anyv(me_o, "duel") and anyv(me_c, "duel"), "both machines locked in the forced knife duel"),
+                "BunnyHop": (lambda: anyv(cast_seen, "bhop"), "target sees the caster bunny hopping"),
+                "BombHead": (lambda: anyv(cast_seen, "bombFlag") and (hp_drop(me_o) or anyv(me_c, "dead")), "target sees the bomb head; the blast hurts the target / the kamikaze dies"),
             }
             if k == "TicTacToe":
                 boards = [d.get("tttBoard") for d in me_o if d.get("tttBoard")]
@@ -143,6 +147,18 @@ def main():
                 loser_dead = (r and r[-1] == "1" and anyv(me_o, "dead")) or (r and r[-1] == "2" and anyv(me_c, "dead")) or (r and r[-1] == "3")
                 res = bool(boards) and bool(r) and bool(loser_dead) and anyv(cast_seen, "prot")
                 note = f"mirror board {boards[-1] if boards else '-'} result {r[-1] if r else '-'} loser blown={bool(loser_dead)} untouchable={anyv(cast_seen, 'prot')}"
+            elif k in ("PingPong", "Brawl"):
+                key = "pong" if k == "PingPong" else "brawl"
+                died = "target" if anyv(me_o, "dead") else "caster" if anyv(me_c, "dead") else "nobody"
+                res = anyv(me_o, key) and anyv(me_c, key) and anyv(cast_seen, "prot") and died != "nobody"
+                note = f"game on both machines={anyv(me_o, key) and anyv(me_c, key)} caster untouchable={anyv(cast_seen, 'prot')} loser died={died}"
+            elif k == "CarRace":
+                both = anyv(me_o, "race") and anyv(me_c, "race")
+                car_seen = anyv(cast_seen, "carFlag") or anyv(tgt_seen, "carFlag")
+                rewards = sorted({w for d in me_o + me_c for w in ("raceWin", "raceBan") if d.get(w) == "1"})
+                back = me_o and fnum(me_o[-1], "y") < 500 and fnum(me_c[-1], "y") < 500
+                res = both and car_seen and len(rewards) == 2 and bool(back)
+                note = f"both racing={both} cars seen remotely={car_seen} rewards={rewards} back on the map={bool(back)}"
             elif k == "KnifeClash":
                 phases = [d.get("duelPhase") for d in me_o if d.get("duelPhase")]
                 died = "target" if anyv(me_o, "dead") else "caster" if anyv(me_c, "dead") else "nobody"
@@ -155,6 +171,10 @@ def main():
             res, note = False, "no check for this step"
         ok_all &= bool(res)
         print(f"{'OK  ' if res else 'FAIL'} {st['n']:>2} {k:<13} {note}")
+    _, _, oevents = load(other_log)
+    for e in [e for e in oevents if e[1] == "SHOT"]:
+        print("     shot at the running kamikaze:", e[2])
+        ok_all &= "applied=True" in e[2]
     knives = [e for e in cevents if e[1] == "KNIFE"]
     for e in knives:
         print("     knife:", e[2])

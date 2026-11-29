@@ -155,7 +155,7 @@ namespace FPS
             }
         }
 
-        void Start(Fighter f, BrawlAct a)
+        void StartAct(Fighter f, BrawlAct a)
         {
             f.act = a;
             f.actT = 0f;
@@ -199,13 +199,13 @@ namespace FPS
                 case BrawlAct.Crouch:
                     f.crouch = down;
                     f.guard = false;
-                    if (f.bufS > 0f && f.meter >= MaxMeter) { f.meter = 0f; Start(f, BrawlAct.Special); break; }
-                    if (f.bufP > 0f) { f.chain = 0; Start(f, down ? BrawlAct.LowPunch : BrawlAct.Jab); break; }
-                    if (f.bufK > 0f) { Start(f, down ? BrawlAct.Sweep : BrawlAct.Kick); break; }
-                    if (f.bufDash != 0) { Start(f, f.bufDash == f.face ? BrawlAct.DashF : BrawlAct.DashB); if (f.act == BrawlAct.DashB) f.invuln = 0.14f; break; }
+                    if (f.bufS > 0f && f.meter >= MaxMeter) { f.meter = 0f; StartAct(f, BrawlAct.Special); break; }
+                    if (f.bufP > 0f) { f.chain = 0; StartAct(f, down ? BrawlAct.LowPunch : BrawlAct.Jab); break; }
+                    if (f.bufK > 0f) { StartAct(f, down ? BrawlAct.Sweep : BrawlAct.Kick); break; }
+                    if (f.bufDash != 0) { StartAct(f, f.bufDash == f.face ? BrawlAct.DashF : BrawlAct.DashB); if (f.act == BrawlAct.DashB) f.invuln = 0.14f; break; }
                     if (f.bufJ > 0f && !down)
                     {
-                        Start(f, BrawlAct.Jump);
+                        StartAct(f, BrawlAct.Jump);
                         f.vy = 6.6f; f.vx = dir * 2.8f; f.y = 0.001f; f.airAttacked = false;
                         Fx(FxKind.Jump, f, center, false);
                         break;
@@ -216,8 +216,8 @@ namespace FPS
                     else { f.vx = 0f; SetFree(f, BrawlAct.Idle); }
                     break;
                 case BrawlAct.Jump:
-                    if (!f.airAttacked && f.bufP > 0f) { f.airAttacked = true; Start(f, BrawlAct.AirPunch); }
-                    else if (!f.airAttacked && f.bufK > 0f) { f.airAttacked = true; Start(f, BrawlAct.AirKick); }
+                    if (!f.airAttacked && f.bufP > 0f) { f.airAttacked = true; StartAct(f, BrawlAct.AirPunch); }
+                    else if (!f.airAttacked && f.bufK > 0f) { f.airAttacked = true; StartAct(f, BrawlAct.AirKick); }
                     break;
                 case BrawlAct.Block:
                     f.guard = true;
@@ -234,7 +234,7 @@ namespace FPS
                 case BrawlAct.Down:
                     f.vx = Mathf.MoveTowards(f.vx, 0f, 10f * dt);
                     f.stun -= dt;
-                    if (f.stun <= 0f && phase <= 1) { Start(f, BrawlAct.GetUp); f.invuln = 0.5f; }
+                    if (f.stun <= 0f && phase <= 1) { StartAct(f, BrawlAct.GetUp); f.invuln = 0.5f; }
                     break;
                 case BrawlAct.GetUp:
                     f.vx = 0f;
@@ -268,7 +268,7 @@ namespace FPS
                 {
                     f.y = 0f;
                     f.vy = 0f;
-                    if (f.act == BrawlAct.Knock) { Start(f, BrawlAct.Down); f.stun = 0.65f; Fx(FxKind.Land, f, center, true); }
+                    if (f.act == BrawlAct.Knock) { StartAct(f, BrawlAct.Down); f.stun = 0.65f; Fx(FxKind.Land, f, center, true); }
                     else if (f.act == BrawlAct.KO) Fx(FxKind.Land, f, center, true);
                     else if (f.act == BrawlAct.Jump || f.act == BrawlAct.AirPunch || f.act == BrawlAct.AirKick)
                     {
@@ -305,16 +305,16 @@ namespace FPS
             // chains on contact: jab → cross → uppercut, low jab → low jab, punch → kick, anything → super
             if (f.contact && f.actT >= m.su && !airMove)
             {
-                if (f.bufS > 0f && f.meter >= MaxMeter && f.act != BrawlAct.Special) { f.meter = 0f; Start(f, BrawlAct.Special); return; }
+                if (f.bufS > 0f && f.meter >= MaxMeter && f.act != BrawlAct.Special) { f.meter = 0f; StartAct(f, BrawlAct.Special); return; }
                 if (f.bufP > 0f)
                 {
-                    if (f.act == BrawlAct.Jab) { Start(f, down ? BrawlAct.LowPunch : BrawlAct.Cross); return; }
-                    if (f.act == BrawlAct.Cross) { Start(f, BrawlAct.Upper); return; }
-                    if (f.act == BrawlAct.LowPunch && f.chain < 1) { f.chain++; Start(f, BrawlAct.LowPunch); return; }
+                    if (f.act == BrawlAct.Jab) { StartAct(f, down ? BrawlAct.LowPunch : BrawlAct.Cross); return; }
+                    if (f.act == BrawlAct.Cross) { StartAct(f, BrawlAct.Upper); return; }
+                    if (f.act == BrawlAct.LowPunch && f.chain < 1) { f.chain++; StartAct(f, BrawlAct.LowPunch); return; }
                 }
                 if (f.bufK > 0f && (f.act == BrawlAct.Jab || f.act == BrawlAct.Cross || f.act == BrawlAct.LowPunch))
                 {
-                    Start(f, down || f.act == BrawlAct.LowPunch ? BrawlAct.Sweep : BrawlAct.Kick);
+                    StartAct(f, down || f.act == BrawlAct.LowPunch ? BrawlAct.Sweep : BrawlAct.Kick);
                     return;
                 }
             }

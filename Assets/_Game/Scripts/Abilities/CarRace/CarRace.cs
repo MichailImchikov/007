@@ -30,6 +30,8 @@ namespace FPS
 
         /// <summary>A race is running (on this machine).</summary>
         public static bool Active => Instance && Instance.active;
+        /// <summary>Network auto-test (NetAutoTest -netabilnew): the local player's car is driven by the race AI.</summary>
+        public static bool TestAutopilot;
 
         public enum Phase { Intro, Countdown, Racing, Results }
 
@@ -590,7 +592,7 @@ namespace FPS
                     r.rollT -= dt;
                     if (r.rollT <= 0f && r.isMe) ProcAudio.Play(Sfx.AbilityReady, 0.5f, 0.02f);
                 }
-                if (r.isMe && !r.finished && CurPhase != Phase.Results)
+                if (r.isMe && !r.finished && CurPhase != Phase.Results && !TestAutopilot)
                 {
                     car.input = ReadKeys(out bool use, out bool reset, out lookBack);
                     car.topMul = 1f;

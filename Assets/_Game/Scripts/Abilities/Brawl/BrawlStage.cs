@@ -215,13 +215,15 @@ namespace FPS
 
         public void Init(Light light, Transform fire, int s)
         {
-            l = light; flame = fire; seed = s * 3.7f; baseI = light.intensity;
+            // the fight id can be ~10^9: PerlinNoise at such coordinates returns garbage (it once lit the stage at
+            // 8·10^9 and the frame went white) — keep the seed small, and the noise in 0..1 whatever happens
+            l = light; flame = fire; seed = Mathf.Repeat(s, 97f) * 3.7f; baseI = light.intensity;
         }
 
         void Update()
         {
-            float t = Time.time * 7f + seed;
-            float n = Mathf.PerlinNoise(t, seed) * 0.6f + 0.7f;
+            float t = Mathf.Repeat(Time.time * 7f, 1000f) + seed;
+            float n = Mathf.Clamp01(Mathf.PerlinNoise(t, seed)) * 0.6f + 0.7f;
             if (l) l.intensity = baseI * n;
             if (flame) flame.localScale = new Vector3(0.38f, 0.26f + 0.12f * n, 0.38f);
         }
