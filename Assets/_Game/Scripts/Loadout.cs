@@ -93,7 +93,7 @@ namespace FPS
             string g = ClassDB.Get(cls).gadget;
             gadgetName = !string.IsNullOrEmpty(g) && Find(g) ? g : "";
             if (melee) melee.SetVariant(PlayerLoadout.Melee);
-            if (DroneMode.Active) { primaryName = ""; gadgetName = ""; grenades = 0; } // drone war: knife + pistol only
+            if (DroneMode.Active) { primaryName = ""; gadgetName = ""; grenades = 0; secondaryName = DroneMode.Sidearm(this, secondaryName); } // drone war: knife + pistol only
             var want = Primary ?? Secondary;
             bool stale = Active && Active.weaponName != primaryName && Active.weaponName != secondaryName && Active.weaponName != gadgetName;
             if (Active && want && Active != want && (stale || Active.slot != WeaponSlot.Secondary))

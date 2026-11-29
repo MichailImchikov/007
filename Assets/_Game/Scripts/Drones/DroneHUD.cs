@@ -34,6 +34,7 @@ namespace FPS
         float noticeT = 9f, revealedT = 9f, alarmT;
         AudioSource alarmSrc;
         DroneOperator boundOp;
+        MatchManager boundMatch;
 
         class Marker { public RectTransform rt; public RawImage ring; public Text label; public Image dot; }
         readonly List<Marker> markers = new List<Marker>();
@@ -68,6 +69,7 @@ namespace FPS
         {
             DroneMode.Revealed -= OnRevealed;
             if (boundOp) boundOp.Notice -= OnNotice;
+            if (boundMatch) boundMatch.Killed -= OnKill;
             if (instance == this) instance = null;
         }
 
@@ -321,6 +323,18 @@ namespace FPS
             noticeT = 0f;
         }
 
+        /// <summary>
+        /// The main HUD (and its hitmarker) is hidden while flying: a kill made by the pilot's grenade drop shows as the
+        /// OSD's kill marker instead.
+        /// </summary>
+        void OnKill(KillEvent e)
+        {
+            var me = PlayerHealth.Local ? PlayerHealth.Local.GetComponent<Combatant>() : null;
+            if (!me || e.killer != me || e.victim == me) return;
+            var d = DroneOperator.Local ? DroneOperator.Local.Drone : null;
+            if (d && d.IsLocalView && !d.Dead) Hitmarker(true);
+        }
+
         void OnRevealed(DroneMode.RevealMark m)
         {
             var me = PlayerHealth.Local ? PlayerHealth.Local.GetComponent<Combatant>() : null;
@@ -336,6 +350,13 @@ namespace FPS
         void LateUpdate()
         {
             float dt = Time.unscaledDeltaTime;
+            var mm = MatchManager.Instance;
+            if (mm != boundMatch)
+            {
+                if (boundMatch) boundMatch.Killed -= OnKill;
+                boundMatch = mm;
+                if (mm) mm.Killed += OnKill;
+            }
             var op = DroneOperator.Local;
             if (op != boundOp)
             {

@@ -76,7 +76,7 @@ namespace FPS
         {
             if (IsDead || protectTimer > 0f || execT >= 0f || SkyArena.IsGunner(self)) return default;
             if (Teams.Friendly(info.attacker, self)) return default; // no friendly fire in team games
-            if (TicTacToe.Protects(self)) return default; // tic-tac-toe: both players untouchable
+            if (MiniGames.Protects(self)) return default; // tic-tac-toe / ping-pong / fighting / race winner: untouchable
             if (KnifeDuel.Blocks(info, self)) return default; // knife duel: untouchable / the blades just locked
             if (abilities && abilities.TryDeflect(info)) return default;
             float amount = info.amount * (abilities ? abilities.IncomingDamageScale : 1f); // laser eyes: hardly scratched

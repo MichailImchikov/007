@@ -23,7 +23,7 @@ namespace FPS
         public int BuildLeft => buildLeft;
         /// <summary>Extra aim error in degrees for bots (confusion).</summary>
         public float AimPenalty => Confused ? 9f : 0f;
-        bool ExtraBlocksShooting => InTicTacToe || Lasering || bsodT > 0f || launched || building || screamT > 0f;
+        bool ExtraBlocksShooting => InTicTacToe || Lasering || bsodT > 0f || launched || building || screamT > 0f || BombHeaded || MiniGames.BlocksShooting(self);
 
         const float ShrinkScale = 0.4f, BigHeadScale = 3.2f;
 
@@ -81,6 +81,10 @@ namespace FPS
             if (Lagging) { c = AbilityDB.Get(AbilityType.Lag).color; return lagT / lagDur; }
             if (laserT > 0f) { c = AbilityDB.Get(AbilityType.LaserEyes).color; return laserT / laserDur; }
             if (Hyper) { c = AbilityDB.Get(AbilityType.Hyperspeed).color; return hyperT / hyperDur; }
+            if (BunnyHopping) { c = AbilityDB.Get(AbilityType.BunnyHop).color; return BunnyHopFraction; }
+            if (BombHeaded) { c = AbilityDB.Get(AbilityType.BombHead).color; return BombHeadFraction; }
+            if (isPlayer && CarRace.ShootBanned(self)) { c = new Color(1f, 0.3f, 0.25f); return CarRace.PenaltyFraction(self); }
+            if (isPlayer && CarRace.WinnerShielded(self)) { c = AbilityDB.Get(AbilityType.CarRace).color; return CarRace.PenaltyFraction(self); }
             if (isPlayer && loadout && loadout.ForcedSecondary > 0f) { c = AbilityDB.Get(AbilityType.Sidearm).color; return loadout.ForcedSecondary / Mathf.Max(0.1f, AbilityDB.Get(AbilityType.Sidearm).duration); }
             return -1f;
         }
@@ -103,6 +107,31 @@ namespace FPS
                     return AreaBlast(t, info);
                 case AbilityType.LaserEyes: return StartLaser(info.duration);
                 case AbilityType.Hyperspeed: return StartHyper(info.duration);
+                case AbilityType.BunnyHop: return StartBunnyHop(info.duration);
+                case AbilityType.BombHead: return StartBombHead(info);
+                case AbilityType.PingPong: return StartMiniGame(PingPong.Begin(self, info.radius, out string ppWhy), ppWhy, info, "Вы подаёте первым. A/D — ракетка");
+                case AbilityType.Brawl: return StartMiniGame(Brawl.Begin(self, info.radius, out string brWhy), brWhy, info, "ЛКМ — удар, Q/E — пинок, ПКМ — блок, A/D/W/S — движение");
+                case AbilityType.KnifeFight:
+                {
+                    if (!KnifeFight.Begin(self, info.radius, out int pairs, out string kwhy))
+                    {
+                        if (isPlayer && kwhy != null) Say("Не с кем драться", kwhy, new Color(1f, 0.4f, 0.4f));
+                        return false;
+                    }
+                    Shockwave.Spawn(transform.position + Vector3.up * 0.1f, info.radius, info.color);
+                    SendEvent(AbilityNetEvent.Area, w => w.Write((byte)AbilityType.KnifeFight));
+                    if (isPlayer) Say(info.name, pairs == 1 ? "Ножи наголо!" : $"Ножи наголо! Схваток: {pairs}", info.color);
+                    return true;
+                }
+                case AbilityType.CarRace:
+                {
+                    if (!CarRace.TryBegin(self, out string rwhy))
+                    {
+                        if (isPlayer) Say("Не сейчас", rwhy ?? "Гонку не начать", new Color(1f, 0.4f, 0.4f));
+                        return false;
+                    }
+                    return true;
+                }
                 case AbilityType.TicTacToe:
                 {
                     if (!TicTacToe.Begin(self, info.radius, out string why))
@@ -116,6 +145,19 @@ namespace FPS
                 }
             }
             return false;
+        }
+
+        /// <summary>Shared tail of the 1-on-1 minigames (ping-pong, fighting): message on failure, ring + hint on success.</summary>
+        bool StartMiniGame(bool ok, string why, AbilityInfo info, string hint)
+        {
+            if (!ok)
+            {
+                if (isPlayer && why != null) Say("Не с кем играть", why, new Color(1f, 0.4f, 0.4f));
+                return false;
+            }
+            Shockwave.Spawn(transform.position + Vector3.up * 0.1f, 3f, info.color);
+            if (isPlayer) Say(info.name, hint, info.color);
+            return true;
         }
 
         // ------------------------------------------------------------------ area abilities
@@ -147,7 +189,7 @@ namespace FPS
         /// <summary>An enemy's area ability hit this combatant.</summary>
         public void ReceiveArea(AbilityType t, Combatant caster, AbilityInfo info)
         {
-            if (!self.alive || KnifeDuel.InDuel(self) || TicTacToe.InGame(self)) return;
+            if (!self.alive || KnifeDuel.InDuel(self) || MiniGames.Busy(self)) return;
             Color col = info.color;
             switch (t)
             {
@@ -442,6 +484,8 @@ namespace FPS
             if (lagT > 0f) { lagT -= dt; if (!self.alive) lagT = 0f; }
             UpdateLaser(dt);
             UpdateHyper(dt);
+            UpdateBunnyHop(dt);
+            UpdateBombHead(dt);
 
             UpdateBuild(dt);
         }
@@ -504,6 +548,8 @@ namespace FPS
             lagT = 0f;
             EndLaser();
             EndHyper();
+            EndBunnyHop();
+            EndBombHead();
             if (isPlayer) GameInput.Frozen = false;
         }
 
@@ -526,6 +572,17 @@ namespace FPS
                 case AbilityType.Hyperspeed: return t && ((vis && dist > 15f) || bot.Health01 < 0.4f) && Random.value < 0.4f; // close in / run away
                 case AbilityType.LaserEyes: return t && vis && dist < 40f && Random.value < 0.5f;
                 case AbilityType.TicTacToe: return t && dist < info.radius * 0.9f && Random.value < 0.4f;
+                case AbilityType.PingPong:
+                case AbilityType.Brawl:
+                case AbilityType.KnifeFight: return t && dist < info.radius * 0.9f && Random.value < 0.4f;
+                case AbilityType.CarRace:
+                {
+                    int enemies = 0;
+                    foreach (var c in Combatant.All) if (c && c.alive && self.IsEnemyOf(c)) enemies++;
+                    return enemies >= 1 && Random.value < 0.2f;
+                }
+                case AbilityType.BunnyHop: return t && (vis || dist < 30f) && Random.value < 0.4f;
+                case AbilityType.BombHead: return t && vis && dist > 6f && dist < 30f && Random.value < 0.35f;
                 case AbilityType.Rewind: return ((vis && bot.Health01 < 0.4f) || Random.value < 0.03f) && Random.value < 0.5f;
                 case AbilityType.EmptyMag: return t && vis && dist < info.radius * 0.8f && Random.value < 0.5f;
                 case AbilityType.Sidearm:

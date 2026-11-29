@@ -13,7 +13,8 @@ namespace FPS
         public const uint Alive = 1, Grounded = 2, Holding = 4, Sword = 8, Invisible = 16, Chicken = 32, Snowman = 64,
                             Phasing = 128, ButtRocket = 256, DeadForward = 512, BigHead = 1024, Confused = 2048, Protected = 4096,
                             WallLeft = 8192, WallRight = 16384, // running along a wall on that side
-                            Laser = 32768, Hyper = 65536;       // laser eyes firing / hyper speed trail
+                            Laser = 32768, Hyper = 65536,       // laser eyes firing / hyper speed trail
+                            BombHead = 131072, InCar = 262144;  // kamikaze bomb for a head / driving a race car
 
         public int id;
         public Vector3 pos;
@@ -111,11 +112,13 @@ namespace FPS
                 if (u.Confused) s.flags |= Confused;
                 if (u.LaserBeamOn) s.flags |= Laser;
                 if (u.Hyper) s.flags |= Hyper;
+                if (u.BombHeaded) s.flags |= BombHead;
                 s.bodyScale = u.BodyScale;
                 s.headScale = u.HeadScale;
             }
             // sitting at a tic-tac-toe board / locked in a knife duel: untouchable for everybody else too
-            if (TicTacToe.InGame(c) || KnifeDuel.InDuel(c)) s.flags |= Protected;
+            if (MiniGames.Busy(c) || MiniGames.Protects(c) || KnifeDuel.InDuel(c)) s.flags |= Protected;
+            if (CarRace.InRace(c)) s.flags |= InCar;
             var ph = c.GetComponent<PlayerHealth>();
             if (ph)
             {

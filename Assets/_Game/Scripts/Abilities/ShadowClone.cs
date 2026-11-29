@@ -287,7 +287,7 @@ namespace FPS
             float bestD = 55f;
             foreach (var c in Combatant.All)
             {
-                if (!c || !c.alive || !self.IsEnemyOf(c) || KnifeDuel.InDuel(c) || TicTacToe.InGame(c)) continue;
+                if (!c || !c.alive || !self.IsEnemyOf(c) || KnifeDuel.InDuel(c) || MiniGames.Busy(c)) continue;
                 if (c.abilities && c.abilities.Invisible && Time.time - c.lastShotTime > 0.7f) continue;
                 float d = Vector3.Distance(c.transform.position, transform.position);
                 if (d >= bestD || !Visible(c)) continue;

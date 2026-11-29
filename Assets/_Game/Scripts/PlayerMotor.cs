@@ -121,6 +121,15 @@ namespace FPS
         /// <summary>"Гиперскорость": >1 multiplies the run speed and the speed cap, and makes the body slippery
         /// (slow to pick up a new direction, slow to stop) — hard to control on purpose.</summary>
         public float HyperSpeed { get; set; } = 1f;
+        /// <summary>
+        /// "Распрыжка" hook — the ability's logic lives in AbilityUser.BunnyHop.cs; null (always, outside the ability) leaves
+        /// the movement exactly as it is. While set: holding jump hops again the moment the feet land (no ground friction
+        /// that frame, and the landing does not turn into a slide), a jump keeps its speed, and the air movement is this
+        /// callback — (horizontal velocity, wish direction, dt) → new horizontal velocity — instead of the limited air steering.
+        /// </summary>
+        public Func<Vector3, Vector3, float, Vector3> BunnyHopAir { get; set; }
+        /// <summary>"Распрыжка": horizontal speed cap (m/s) while bunny hopping and as it winds down after; 0 — the normal caps.</summary>
+        public float BunnyHopCap { get; set; }
         public bool BlockSprint { get; set; }
         public CharacterController Controller => cc;
         /// <summary>Running along a wall (airborne, feet on it).</summary>
@@ -340,9 +349,11 @@ namespace FPS
 
             // ---- slide start: crouch while sprinting, or a landing slide with some speed forward (a fall bleeds the run
             // toward walking speed, so less is asked of it); the speed of a landing dash does not stack into the next slide
+            // "Распрыжка" (BunnyHopAir set): jump held = hop on landing; the hop wins over a slide
+            bool bhopHold = BunnyHopAir != null && GameInput.JumpHeld && !InputBlocked;
             bool sprintSlide = crouchPressed && IsSprinting && hSpeed > walkSpeed + 0.5f;
             bool landSlide = (slideQueued || lateLand) && hSpeed > walkSpeed * 0.85f && Vector3.Dot(hv, transform.forward) > -0.2f * hSpeed;
-            if (!IsSliding && !slideCancelled && (sprintSlide || landSlide) && IsGrounded && Time.time - slideEndTime >= slideCooldown)
+            if (!IsSliding && !slideCancelled && (sprintSlide || landSlide) && !bhopHold && IsGrounded && Time.time - slideEndTime >= slideCooldown)
             {
                 IsSliding = true;
                 slideQueued = false;
@@ -400,7 +411,7 @@ namespace FPS
             if (jumpPressedBuffered && !IsProne && TryVault(hSpeed)) { lastJumpPressTime = -10f; return; }
             if (jumpPressedBuffered && IsProne) { proneToggled = false; crouchToggled = true; lastJumpPressTime = -10f; jumpPressedBuffered = false; }
 
-            bool wantJump = jumpPressedBuffered;
+            bool wantJump = jumpPressedBuffered || bhopHold; // ("Распрыжка": the held key jumps the frame the feet land)
             bool coyote = Time.time - lastGroundedTime <= coyoteTime;
             bool jumpNow = wantJump && coyote && velocity.y <= 0.5f && !IsProne && CanFit(standHeight);
 
@@ -426,6 +437,7 @@ namespace FPS
                 if (HyperSpeed > 1.01f) accel *= hasInput ? 0.16f : 0.07f;
                 hv = Vector3.Lerp(hv, wish * target, 1f - Mathf.Exp(-accel * dt));
             }
+            else if (BunnyHopAir != null) hv = BunnyHopAir(hv, wish, dt); // "Распрыжка": air strafing (AbilityUser.BunnyHop.cs)
             else if (hasInput)
             {
                 // limited air steering: turning toward the input never adds speed above the run speed. Crouched for a
@@ -441,6 +453,7 @@ namespace FPS
             float capH = IsSliding ? Mathf.Max(maxHorizontalSpeed, slideMaxSpeed)
                        : dashAir ? Mathf.Max(maxHorizontalSpeed, slideJumpMaxSpeed) : maxHorizontalSpeed;
             float maxH = capH * SkyArena.SpeedScale * HyperSpeed; // "Гиперскорость" lifts the cap too
+            if (BunnyHopCap > 0f) maxH = Mathf.Max(maxH, BunnyHopCap * SkyArena.SpeedScale); // and "Распрыжка"
             if (hv.magnitude > maxH) hv = hv.normalized * maxH;
 
             if (jumpNow)
@@ -457,8 +470,8 @@ namespace FPS
                     dashAir = true;
                     Dashed?.Invoke();
                 }
-                // any other jump never carries more than the current run speed
-                else if (hv.magnitude > target) hv = hv.normalized * target;
+                // any other jump never carries more than the current run speed (a "Распрыжка" hop keeps its speed)
+                else if (BunnyHopAir == null && hv.magnitude > target) hv = hv.normalized * target;
                 if (IsSliding) slideEndTime = Time.time;
                 crouchToggled = false;
                 IsSliding = false;

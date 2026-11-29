@@ -41,7 +41,7 @@ namespace FPS
         public float BlindAmount => blindT <= 0f ? 0f : Mathf.Clamp01(blindT / Mathf.Max(0.01f, blindTotal * 0.5f));
         public bool Morphed => IsChicken;
         public bool BlocksShooting => Morphed || Parrying || rocketT >= 0f || slipT > 0f || ExtraBlocksShooting;
-        public bool Busy => Morphed || Parrying || Phasing || hookState != 0 || rocketT >= 0f || Building || InTicTacToe || Lasering || rocketAim;
+        public bool Busy => Morphed || Parrying || Phasing || hookState != 0 || rocketT >= 0f || Building || InTicTacToe || Lasering || rocketAim || BombHeaded || MiniGames.Busy(self);
         /// <summary>Player holds V with the launcher: zoomed in, bent over, charge sticking out of the butt.</summary>
         public bool RocketAiming => rocketAim;
         public float SlipAmount => slipAmt;
@@ -169,7 +169,7 @@ namespace FPS
         public bool TryActivate()
         {
             if (Type == AbilityType.None || !self || !self.alive) return false;
-            bool blocked = Cooldown > 0f || Busy || slipT > 0f || SkyArena.Active || KnifeDuel.InDuel(self) || TicTacToe.InGame(self) || TimeRewind.Playing;
+            bool blocked = Cooldown > 0f || Busy || slipT > 0f || SkyArena.Active || KnifeDuel.InDuel(self) || MiniGames.Busy(self) || TimeRewind.Playing || CarRace.Active;
             if (isPlayer && (motor.Locked || (loadout && (loadout.Throwing || loadout.Switching)) || (melee && melee.Busy))) blocked = true;
             if (blocked)
             {
@@ -347,7 +347,7 @@ namespace FPS
             }
 
             if (rocketAim && !self.alive) CancelRocketAim();
-            bool lowerAll = Morphed || Parrying || Building || InTicTacToe || Lasering || rocketAim || SkyArena.LocalRunner;
+            bool lowerAll = Morphed || Parrying || Building || InTicTacToe || Lasering || rocketAim || SkyArena.LocalRunner || BombHeaded || MiniGames.LowersWeapon(self);
             if (rocketAim) { motor.SpeedMultiplier *= 0.5f; motor.BlockSprint = true; }
             WeaponController.AbilityLower = lowerAll ? 1f : 0f;
             if (loadout) loadout.ActionsBlocked = lowerAll;
@@ -361,7 +361,7 @@ namespace FPS
             pcam.ThirdPerson = tpBlend;
             pcam.SlipAmount = slipAmt;
             fovAdd = Anim.Damp(fovAdd, phaseT > 0f ? 12f : rocketAim ? -22f * rocketAimGrow : 0f, 6f, dt);
-            pcam.FovAdd = fovAdd + hyperFov; // hyper speed widens the view
+            pcam.FovAdd = fovAdd + hyperFov + bhopFov; // hyper speed / bunny hop speed widen the view
         }
 
         void ApplyVisibility()
@@ -430,14 +430,14 @@ namespace FPS
 
         public void Blind(float t)
         {
-            if (!self.alive || KnifeDuel.InDuel(self) || TicTacToe.InGame(self)) return;
+            if (!self.alive || KnifeDuel.InDuel(self) || MiniGames.Busy(self)) return;
             if (t > blindT) { blindT = t; blindTotal = t; }
             if (isPlayer) { ProcAudio.Play(Sfx.Hurt, 0.5f); pcam.Shake(0.4f); Say("Вас ослепило!", "Чем-то очень вонючим...", new Color(0.7f, 0.9f, 0.3f)); }
         }
 
         public void Slip()
         {
-            if (!self.alive || slipT > 0f || Phasing || KnifeDuel.InDuel(self) || TicTacToe.InGame(self)) return;
+            if (!self.alive || slipT > 0f || Phasing || KnifeDuel.InDuel(self) || MiniGames.Busy(self)) return;
             slipT = 2.4f;
             ProcAudio.PlayAt(Sfx.Slip, transform.position, 1f, 0.06f);
             if (isPlayer)
@@ -904,7 +904,7 @@ namespace FPS
             else if (!BotAim(out dir, 1f)) return false;
             Combatant victim = null;
             if (RaycastAim(o, dir, 70f, out RaycastHit hit)) victim = CombatantOf(hit.collider);
-            if (!victim || victim == self || !victim.alive || (victim.abilities && victim.abilities.Phasing) || KnifeDuel.InDuel(victim) || TicTacToe.InGame(victim))
+            if (!victim || victim == self || !victim.alive || (victim.abilities && victim.abilities.Phasing) || KnifeDuel.InDuel(victim) || MiniGames.Busy(victim))
             {
                 if (isPlayer) Say("Нет цели", "Наведите прицел на врага", new Color(1f, 0.4f, 0.4f));
                 return false;
@@ -956,7 +956,7 @@ namespace FPS
                 hookEnd = hit.point;
                 hookHasHit = true;
                 var c = CombatantOf(hit.collider);
-                if (c && c != self && c.alive && !(c.abilities && c.abilities.Phasing) && !KnifeDuel.InDuel(c) && !TicTacToe.InGame(c)) hookVictim = c;
+                if (c && c != self && c.alive && !(c.abilities && c.abilities.Phasing) && !KnifeDuel.InDuel(c) && !MiniGames.Busy(c)) hookVictim = c;
             }
             else hookEnd = o + dir * 45f;
 
@@ -1162,7 +1162,7 @@ namespace FPS
             thinkT -= dt;
             if (thinkT > 0f) return;
             thinkT = Random.Range(0.25f, 0.5f);
-            if (!bot || Type == AbilityType.None || Cooldown > 0f || SkyArena.Active || Busy || Blinded || slipT > 0f || bot.ExternalControl) return;
+            if (!bot || Type == AbilityType.None || Cooldown > 0f || SkyArena.Active || CarRace.Active || Busy || Blinded || slipT > 0f || bot.ExternalControl) return;
 
             var t = bot.Target;
             bool vis = t && bot.TargetVisible;

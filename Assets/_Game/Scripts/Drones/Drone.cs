@@ -37,6 +37,13 @@ namespace FPS
         public const float ThermalDuration = 10f, ThermalCooldown = 10f;
         public const float SignalRange = 380f;
         public const float BlastRadius = 6.5f, BlastDamage = 175f;
+        /// <summary>
+        /// The project's gravity (ProjectSettings: 15 m/s², not 9.81). The flight controller's hover thrust, tilt and
+        /// climb maths must use the gravity the rigidbody actually feels, or the drone sags and loses climb authority.
+        /// </summary>
+        public static float G => Mathf.Max(0.1f, Physics.gravity.magnitude);
+        /// <summary>Motors off (link cut, battery flat) and still not down after this long: the warhead goes off.</summary>
+        const float FailsafeTime = 12f;
 
         // ---- public state
         public DroneOperator Operator { get; private set; }
@@ -121,9 +128,9 @@ namespace FPS
             d.holdAlt = pos.y + 2f; // the throw carries it up a bit, then it holds there
             d.rb.linearVelocity = velocity;
             // hover thrust from the first frame: the drone is thrown up and catches itself
-            float hover = Mass * 9.81f / 4f;
+            float hover = Mass * G / 4f;
             for (int i = 0; i < 4; i++) d.thrust[i] = hover * 0.8f;
-            d.thrStick = Mathf.Sqrt(Mass * 9.81f / (MotorMax * 4f));
+            d.thrStick = Mathf.Sqrt(Mathf.Clamp01(Mass * G / (MotorMax * 4f)));
             if (op && op.Combatant)
                 foreach (var c in op.Combatant.GetComponentsInChildren<Collider>(true))
                     if (c) Physics.IgnoreCollision(d.col, c, true);
@@ -425,7 +432,14 @@ namespace FPS
             UpdateLink(dt);
             UpdateVisuals(dt);
             CheckFuse();
+            if (Dead) return;
+            // failsafe: a dead stick that never hits anything (fell through a gap, lies on a ghost blocker) must not keep
+            // the operator without a drone forever
+            if (!Armed) { disarmedT += dt; if (disarmedT > FailsafeTime) Explode(); }
+            else disarmedT = 0f;
         }
+
+        float disarmedT;
 
         void FixedUpdate()
         {
@@ -445,6 +459,7 @@ namespace FPS
 
             if (Armed)
             {
+                float g = G;
                 bool sport = cmdSport;
                 float maxTilt = sport ? 62f : 48f;
                 Vector3 wDes;
@@ -465,8 +480,8 @@ namespace FPS
                     Vector3 airH = vH - new Vector3(DroneMode.Wind.x, 0f, DroneMode.Wind.z);
                     aDes += airH * airH.magnitude * 0.024f / Mass;
                     Vector3 aLocal = Quaternion.Inverse(head) * aDes;
-                    float pitch = Mathf.Clamp(Mathf.Atan2(aLocal.z, 9.81f) * Mathf.Rad2Deg, -maxTilt, maxTilt);
-                    float roll = Mathf.Clamp(Mathf.Atan2(aLocal.x, 9.81f) * Mathf.Rad2Deg, -maxTilt, maxTilt);
+                    float pitch = Mathf.Clamp(Mathf.Atan2(aLocal.z, g) * Mathf.Rad2Deg, -maxTilt, maxTilt);
+                    float roll = Mathf.Clamp(Mathf.Atan2(aLocal.x, g) * Mathf.Rad2Deg, -maxTilt, maxTilt);
                     var target = head * Quaternion.Euler(pitch, 0f, -roll);
                     wDes = AttitudeRate(target, rot);
                 }
@@ -495,7 +510,7 @@ namespace FPS
                     if (bb.size != Vector3.zero) holdAlt = Mathf.Min(holdAlt, bb.max.y - 0.5f);
                     // limited down-acceleration: diving along the look keeps enough thrust to also fly forward
                     float az = Mathf.Clamp(5f * (vzDes - v.y), -6f, 14f);
-                    collective = Mass * (9.81f + az) / Mathf.Max(0.35f, up.y);
+                    collective = Mass * (g + az) / Mathf.Max(0.35f, up.y);
                 }
                 else
                 {
@@ -687,7 +702,9 @@ namespace FPS
         public DamageResult TakeDamage(DamageInfo info)
         {
             if (Dead) return default;
-            if (info.attacker && info.attacker == Owner && info.weapon == WeaponBoom) return default;
+            // the operator's own blasts (warhead, its dropped grenades) do not bring its drone down: a low drop used to
+            // shoot down the drone that dropped it ("Дрон сбит" right after the release)
+            if (info.attacker && info.attacker == Owner && (info.weapon == WeaponBoom || info.weapon == WeaponDrop)) return default;
             HitFlash = 1f;
             if (!info.fromNetwork)
             {

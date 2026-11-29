@@ -55,6 +55,20 @@ namespace FPS
             return list.Count > 0 ? list[Random.Range(0, list.Count)] : "P-17";
         }
 
+        /// <summary>
+        /// The player's sidearm in drone war: the chosen secondary if it is a pistol, else (an assault soldier may carry a
+        /// shotgun instead of a pistol) the first class pistol it has, else any pistol of the loadout.
+        /// </summary>
+        public static string Sidearm(Loadout l, string chosen)
+        {
+            if (!l) return chosen;
+            var w = l.Find(chosen);
+            if (w && w.slot == WeaponSlot.Secondary) return chosen;
+            foreach (var p in ClassDB.Pistols) { var pw = l.Find(p); if (pw && pw.slot == WeaponSlot.Secondary) return p; }
+            foreach (var x in l.weapons) if (x && x.slot == WeaponSlot.Secondary) return x.weaponName;
+            return chosen;
+        }
+
         void Awake()
         {
             Instance = this;

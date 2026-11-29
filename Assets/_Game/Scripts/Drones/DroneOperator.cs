@@ -56,6 +56,13 @@ namespace FPS
             float dt = Time.deltaTime;
             if (CooldownLeft > 0f && !Drone) CooldownLeft = Mathf.Max(0f, CooldownLeft - dt);
             if (Drone && Combatant && !Combatant.alive) Drone.CutLink();
+            // the match is over: the pilot drops the controller and the results show over the body's own view
+            // (the drone OSD canvas sits above the match HUD; time is frozen, so the drone never ends on its own)
+            if (IsLocalPlayer && Drone && Drone.IsLocalView && MatchManager.Instance && MatchManager.Instance.Ended)
+            {
+                LeaveDroneView();
+                Drone.CutLink();
+            }
 
             if (IsLocalPlayer && !Drone && GameInput.AbilityPressed)
             {
@@ -133,16 +140,20 @@ namespace FPS
         {
             if (!Drone) return;
             // the operator is dead: the view goes back to the body (death camera), the drone falls
-            if (IsLocalPlayer && Drone.IsLocalView)
-            {
-                Drone.IsLocalView = false;
-                Drone.SetFirstPerson(false);
-                Drone.Cam.enabled = false;
-                Drone.Cam.tag = "Untagged";
-                Drone.Cam.GetComponent<AudioListener>().enabled = false;
-                ExitView();
-            }
+            if (IsLocalPlayer && Drone.IsLocalView) LeaveDroneView();
             Drone.CutLink();
+        }
+
+        /// <summary>The local view goes back to the body while the drone itself is still in the air.</summary>
+        void LeaveDroneView()
+        {
+            Drone.IsLocalView = false;
+            Drone.SetFirstPerson(false);
+            Drone.Cam.enabled = false;
+            Drone.Cam.tag = "Untagged";
+            var al = Drone.Cam.GetComponent<AudioListener>();
+            if (al) al.enabled = false;
+            ExitView();
         }
 
         void OnOwnerDamaged(Vector3 src, float amount)
@@ -215,14 +226,34 @@ namespace FPS
             if (HUD.Instance) { var c = HUD.Instance.GetComponent<Canvas>(); if (c) c.enabled = true; }
         }
 
+        readonly System.Collections.Generic.List<Renderer> shownBody = new System.Collections.Generic.List<Renderer>();
+
+        /// <summary>
+        /// While flying, the operator's own body (drawn as shadows only in first person) is shown to the drone camera.
+        /// Only the renderers that were shadows-only are switched, and exactly those are switched back: with the true
+        /// first-person body (SkinnedBody) only the head is shadows-only and the arms / body must stay drawn — putting
+        /// the whole rig back to shadows-only made the first-person arms vanish after the first flight.
+        /// </summary>
         void SetBodyVisible(bool on)
         {
+            const UnityEngine.Rendering.ShadowCastingMode Shadows = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+            if (!on)
+            {
+                foreach (var r in shownBody) if (r) r.shadowCastingMode = Shadows;
+                shownBody.Clear();
+                return;
+            }
+            shownBody.Clear();
             var body = GetComponent<PlayerBody>();
-            if (!body || !body.rig || !body.firstPersonShadowsOnly) return;
-            body.rig.SetShadowsOnly(!on);
-            if (body.rig.weaponSocket)
-                foreach (var r in body.rig.weaponSocket.GetComponentsInChildren<Renderer>())
-                    r.shadowCastingMode = on ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+            if (!body || !body.rig) return;
+            void Show(Renderer r)
+            {
+                if (!r || r.shadowCastingMode != Shadows || shownBody.Contains(r)) return;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                shownBody.Add(r);
+            }
+            if (body.rig.renderers != null) foreach (var r in body.rig.renderers) Show(r);
+            if (body.rig.weaponSocket) foreach (var r in body.rig.weaponSocket.GetComponentsInChildren<Renderer>()) Show(r);
         }
 
         // ------------------------------------------------------------------ bots

@@ -7,7 +7,9 @@ namespace FPS
     {
         None, Grapple, Parry, ButtRocket, ChickenTrap, Invisibility, Phase, FartBlind, FartSmoke, Swap,
         Shrink, BigHeads, Screamer, Confuse, Launch, TicTacToe, Build, BSOD, Spin, SkyArena,
-        Rewind, Sidearm, Lag, EmptyMag, ShadowClones, LaserEyes, Hyperspeed
+        Rewind, Sidearm, Lag, EmptyMag, ShadowClones, LaserEyes, Hyperspeed,
+        // (appended: the byte value of every older ability stays the same on the wire)
+        PingPong, KnifeFight, Brawl, CarRace, BunnyHop, BombHead
     }
 
     public struct AbilityInfo
@@ -151,6 +153,36 @@ namespace FPS
                 name = "Пустой магазин", glyph = "0", color = new Color(0.95f, 0.45f, 0.3f), cooldown = 16f, radius = 30f, weight = 0.8f,
                 desc = "Врагам рядом мгновенно опустошает магазины — всем придётся перезаряжаться."
             },
+            [AbilityType.PingPong] = new AbilityInfo
+            {
+                name = "Пинг-понг", glyph = "o|", color = new Color(0.3f, 1f, 0.55f), cooldown = 25f, radius = 14f, weight = 0.7f,
+                desc = "Ближайший враг (до 14 м) садится с вами за пинг-понг. A/D — ракетка влево-вправо, с каждым отбиванием мяч быстрее. Пропустил мяч — взорвался."
+            },
+            [AbilityType.KnifeFight] = new AbilityInfo
+            {
+                name = "Поножовщина", glyph = "/\\", color = new Color(0.95f, 0.3f, 0.35f), cooldown = 22f, radius = 16f, weight = 0.8f,
+                desc = "Враги рядом (до 16 м) мгновенно сцепляются в бою на ножах: вы — с ближайшим, остальные — друг с другом."
+            },
+            [AbilityType.Brawl] = new AbilityInfo
+            {
+                name = "Файтинг", glyph = "VS", color = new Color(1f, 0.75f, 0.15f), cooldown = 30f, radius = 18f, weight = 0.6f,
+                desc = "Вы и ближайший враг (до 18 м) — на арене файтинга, камера сбоку. A/D — ходить (дважды — рывок), W — прыжок, S — присесть, ЛКМ — удар, Q/E — пинок, ПКМ — блок, Пробел — супер-удар. До двух побед, проигравший погибает."
+            },
+            [AbilityType.CarRace] = new AbilityInfo
+            {
+                name = "Гонка", glyph = "=>", color = new Color(1f, 0.45f, 0.1f), cooldown = 1f, uses = 1, weight = 0.3f,
+                desc = "Одноразовая. Все игроки — на гоночную трассу, каждый за рулём. E — использовать подобранный бонус. Первый на финише — 20 сек. неуязвимости, последний — 20 сек. без стрельбы."
+            },
+            [AbilityType.BunnyHop] = new AbilityInfo
+            {
+                name = "Распрыжка", glyph = "^^", color = new Color(0.55f, 0.75f, 1f), cooldown = 40f, duration = 30f, weight = 0.8f,
+                desc = "30 сек. распрыжки: держите пробел — прыжки сами собой, стрейф мышью в воздухе разгоняет всё сильнее."
+            },
+            [AbilityType.BombHead] = new AbilityInfo
+            {
+                name = "Камикадзе", glyph = "*!", color = new Color(1f, 0.35f, 0.1f), cooldown = 30f, duration = 8f, radius = 7f, weight = 0.6f,
+                desc = "Вместо головы — бомба с горящим фитилём. Вы с воплем несётесь вперёд (мышь — рулить) и взрываетесь от первого же касания стены или врага."
+            },
         };
 
         public static AbilityInfo Get(AbilityType t) => map.TryGetValue(t, out var i) ? i : default;
@@ -181,13 +213,17 @@ namespace FPS
                 AbilityType.Grapple, AbilityType.Parry, AbilityType.ButtRocket, AbilityType.Invisibility, AbilityType.Phase, AbilityType.FartBlind,
                 AbilityType.Swap, AbilityType.Shrink, AbilityType.BigHeads, AbilityType.Screamer,
                 AbilityType.Confuse, AbilityType.Launch, AbilityType.TicTacToe, AbilityType.Build, AbilityType.BSOD, AbilityType.Spin, AbilityType.SkyArena,
-                AbilityType.Rewind, AbilityType.Sidearm, AbilityType.Lag, AbilityType.EmptyMag, AbilityType.ShadowClones, AbilityType.LaserEyes, AbilityType.Hyperspeed
+                AbilityType.Rewind, AbilityType.Sidearm, AbilityType.Lag, AbilityType.EmptyMag, AbilityType.ShadowClones, AbilityType.LaserEyes, AbilityType.Hyperspeed,
+                AbilityType.PingPong, AbilityType.KnifeFight, AbilityType.Brawl, AbilityType.CarRace, AbilityType.BunnyHop, AbilityType.BombHead
             };
             return real[Random.Range(0, real.Length)];
         }
 
         /// <summary>Weapon names that are not bullets (cannot be parried).</summary>
         public static bool IsBullet(string weapon)
-            => !(weapon == "Граната" || weapon == "Нож" || weapon == "Меч" || weapon == "Ягодичная ракета" || weapon == "Рикошет" || weapon == "Лазерный взгляд" || weapon == "Газ" || weapon == TicTacToe.Weapon || string.IsNullOrEmpty(weapon));
+            => !(weapon == "Граната" || weapon == "Нож" || weapon == "Меч" || weapon == "Ягодичная ракета" || weapon == "Рикошет" || weapon == "Лазерный взгляд" || weapon == "Газ" || weapon == TicTacToe.Weapon || weapon == PingPong.Weapon || weapon == Brawl.Weapon || weapon == BombHeadWeapon || string.IsNullOrEmpty(weapon));
+
+        /// <summary>Kill-feed weapon name of the kamikaze blast.</summary>
+        public const string BombHeadWeapon = "Камикадзе";
     }
 }

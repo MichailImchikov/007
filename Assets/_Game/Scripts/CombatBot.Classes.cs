@@ -30,6 +30,7 @@ namespace FPS
             SpeedMul = info.moveMul * (adrenaline ? 1.15f : 1f);
             ReloadMul = 1f / Mathf.Max(0.1f, info.reloadSpeed * (adrenaline ? 1.35f : 1f));
             bool fighting = target && targetVisible;
+            if (DroneMode.Active) return false; // drone war: knife + pistol only, no class actions (no RPG, kits) — like the player
             switch (BotClass)
             {
                 case PlayerClass.Assault:

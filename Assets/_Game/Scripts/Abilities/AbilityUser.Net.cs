@@ -4,10 +4,20 @@ using UnityEngine;
 namespace FPS
 {
     /// <summary>One-shot ability events broadcast by the caster's machine (visuals for everybody else).</summary>
-    public enum AbilityNetEvent : byte { Grapple, Rocket, Fart, Swap, Area, Build, Arena, Rewind, Clones, ClonePop }
+    public enum AbilityNetEvent : byte
+    {
+        Grapple, Rocket, Fart, Swap, Area, Build, Arena, Rewind, Clones, ClonePop,
+        // one channel per newer ability; the feature writes its own sub-opcode first and parses the rest itself
+        PingPong, Brawl, KnifeFight, CarRace, BunnyHop, BombHead
+    }
 
     /// <summary>Effects one combatant's ability has on another one that lives on a different machine.</summary>
-    public enum AbilityNetEffect : byte { Blind, Area, Teleport, Pull, PullEnd, ClonePop, TttStart, TttBoard, TttMove, TttEnd, DuelStart, DuelHit, DuelState, DuelEnd, DuelAbort }
+    public enum AbilityNetEffect : byte
+    {
+        Blind, Area, Teleport, Pull, PullEnd, ClonePop, TttStart, TttBoard, TttMove, TttEnd, DuelStart, DuelHit, DuelState, DuelEnd, DuelAbort,
+        // one channel per newer ability; the feature writes its own sub-opcode first and parses the rest itself
+        PingPong, Brawl, KnifeFight, CarRace, BombHead
+    }
 
     /// <summary>
     /// Multiplayer side of the ability system.
@@ -65,6 +75,8 @@ namespace FPS
 
             remoteLaser = s.Has(CharState.Laser);
             remoteHyper = s.Has(CharState.Hyper);
+            RemoteBombHead(s.Has(CharState.BombHead));
+            CarRace.RemoteInCar(self, s.Has(CharState.InCar));
             bigHeadT = s.Has(CharState.BigHead) ? 1f : 0f;
             confuseT = s.Has(CharState.Confused) ? 1f : 0f;
             if (!Mathf.Approximately(bodyScale, s.bodyScale) || !Mathf.Approximately(headScale, s.headScale))
@@ -93,6 +105,7 @@ namespace FPS
             UpdateHook(dt);
             RemoteLaser(dt, self && self.alive && remoteLaser);
             RemoteHyper(self && self.alive && remoteHyper);
+            RemoteBombHeadUpdate(dt);
             if (chickenT > 0f)
             {
                 cluckT -= dt;
@@ -204,6 +217,12 @@ namespace FPS
                 case AbilityNetEvent.ClonePop:
                     ShadowClone.OnNetPop(self, r.ReadByte(), false);
                     break;
+                case AbilityNetEvent.PingPong: PingPong.OnNetEvent(self, r); break;
+                case AbilityNetEvent.Brawl: Brawl.OnNetEvent(self, r); break;
+                case AbilityNetEvent.KnifeFight: KnifeFight.OnNetEvent(self, r); break;
+                case AbilityNetEvent.CarRace: CarRace.OnNetEvent(self, r); break;
+                case AbilityNetEvent.BunnyHop: OnBunnyHopNet(r); break;
+                case AbilityNetEvent.BombHead: OnBombHeadNet(r); break;
             }
         }
 
@@ -267,6 +286,11 @@ namespace FPS
                 case AbilityNetEffect.DuelAbort:
                     KnifeDuel.OnNet(e, self, caster, r);
                     break;
+                case AbilityNetEffect.PingPong: PingPong.OnNetEffect(self, caster, r); break;
+                case AbilityNetEffect.Brawl: Brawl.OnNetEffect(self, caster, r); break;
+                case AbilityNetEffect.KnifeFight: KnifeFight.OnNetEffect(self, caster, r); break;
+                case AbilityNetEffect.CarRace: CarRace.OnNetEffect(self, caster, r); break;
+                case AbilityNetEffect.BombHead: OnBombHeadEffect(caster, r); break;
                 case AbilityNetEffect.PullEnd:
                 {
                     bool stun = r.ReadBoolean();

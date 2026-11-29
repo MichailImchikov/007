@@ -94,7 +94,7 @@ namespace FPS
                     {
                         // bomber: hang ~9 m above the target and release when the fall lands on it
                         float h = Mathf.Max(4f, pos.y - tp.y);
-                        float tFall = Mathf.Sqrt(2f * h / 9.81f);
+                        float tFall = Mathf.Sqrt(2f * h / Drone.G);
                         Vector3 over = tp + targetVel * tFall * skill + Vector3.up * 9f;
                         vDes = Vector3.ClampMagnitude((over - pos) * 1.4f, 12f);
                         Vector3 impact = pos + new Vector3(v.x, 0f, v.z) * tFall;

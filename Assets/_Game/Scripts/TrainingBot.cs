@@ -109,7 +109,7 @@ namespace FPS
         public DamageResult TakeDamage(DamageInfo info)
         {
             if (!IsAlive || executing) return default;
-            if (TicTacToe.Protects(combatant)) return default; // tic-tac-toe: both players untouchable
+            if (MiniGames.Protects(combatant)) return default; // tic-tac-toe / ping-pong / fighting / race winner: untouchable
             if (KnifeDuel.Blocks(info, combatant)) return default; // knife duel: untouchable / the blades just locked
             health -= info.amount;
             bool killed = health <= 0f;
@@ -140,7 +140,7 @@ namespace FPS
 
         public bool CanBeExecutedBy(Transform attacker)
         {
-            if (!IsAlive || executing || external || sparring || KnifeDuel.InDuel(combatant) || TicTacToe.InGame(combatant)) return false;
+            if (!IsAlive || executing || external || sparring || KnifeDuel.InDuel(combatant) || MiniGames.Busy(combatant)) return false;
             Vector3 to = transform.position - attacker.position; to.y = 0f;
             float dist = to.magnitude;
             if (dist > 1.9f || dist < 0.2f) return false;

@@ -402,7 +402,7 @@ namespace FPS
             float bestD = LaserRange;
             foreach (var c in Combatant.All)
             {
-                if (!c || !c.alive || !self.IsEnemyOf(c) || KnifeDuel.InDuel(c) || TicTacToe.InGame(c)) continue;
+                if (!c || !c.alive || !self.IsEnemyOf(c) || KnifeDuel.InDuel(c) || MiniGames.Busy(c)) continue;
                 Vector3 to = c.Chest - eye;
                 float d = to.magnitude;
                 if (d >= bestD) continue;

@@ -10,12 +10,14 @@ namespace FPS
     /// pulled face to face, the camera of a local participant goes cinematic, and every F (or LMB) is a strike —
     /// no damage, but it pushes the slider toward the opponent. Whoever drives it to the end plays the finisher:
     /// disarm, slow-motion stab, the loser drops. While the duel lasts nobody can hurt either of them.
+    /// The "Поножовщина" ability skips the clash: <see cref="Force"/> locks two enemies together on the spot.
     ///
     /// Online: the machine that notices the clash (a knife hit arriving on its own fighter while that fighter's blade
     /// is on its way) runs the duel — the authority: slider, AI strikes, the verdict. The opponent's owner gets a
     /// mirror (DuelStart): it places and freezes its own fighter, shows the camera / HUD, sends its F presses
     /// (DuelHit) and follows the slider (DuelState) and the verdict (DuelEnd). Each machine moves only its own
-    /// fighter and kills only its own loser; the rest arrives through the snapshots.
+    /// fighter and kills only its own loser; the rest arrives through the snapshots. A mirror whose fighter can't
+    /// fight (busy, already in another duel) answers DuelAbort. The authority always simulates one of the fighters.
     /// </summary>
     [DefaultExecutionOrder(900)]
     public class KnifeDuel : MonoBehaviour
@@ -70,7 +72,7 @@ namespace FPS
             if (a && a != victim && InDuel(a)) return true;
             if (!a || a == victim || !IsKnife(info.weapon)) return false;
             if (victim.remote || !a.alive || !victim.alive || !a.IsEnemyOf(victim)) return false;
-            if (SkyArena.Active || DroneMode.Active || (MatchManager.Instance && MatchManager.Instance.Ended)) return false;
+            if (Suspended) return false;
 
             float now = Time.time;
             bool clash = false;
@@ -107,14 +109,19 @@ namespace FPS
             return Vector3.Angle(f, to) < 80f;
         }
 
-        static bool CanFight(Combatant c)
+        /// <summary>
+        /// Can this combatant be locked into a duel right now: alive, not a clone, not in another duel or a minigame,
+        /// not phasing / a chicken, and a body the duel knows how to drive (the player, a CombatBot, a TrainingBot).
+        /// A fighter simulated elsewhere only has to be reachable by messages — its owner checks it again when
+        /// DuelStart arrives and refuses with DuelAbort.
+        /// </summary>
+        public static bool CanFight(Combatant c)
         {
-            if (!c || !c.alive || TicTacToe.InGame(c) || InDuel(c)) return false;
+            if (!c || !c.alive || c.IsClone || TicTacToe.InGame(c) || MiniGames.Busy(c) || InDuel(c)) return false;
+            if (c.abilities && (c.abilities.Phasing || c.abilities.Morphed)) return false; // (replicated for proxies too)
             if (c.remote) return c.netId != 0 && c.abilities; // its owner takes the mirror (DuelStart)
             var ph = c.GetComponent<PlayerHealth>();
-            if (ph) return !ph.IsDead && !ph.BeingExecuted && !(ph.motor && (ph.motor.IsVaulting || ph.motor.IsPulled))
-                           && !(c.abilities && (c.abilities.Phasing || c.abilities.Morphed));
-            if (c.abilities && (c.abilities.Phasing || c.abilities.Morphed)) return false;
+            if (ph) return !ph.IsDead && !ph.BeingExecuted && !(ph.motor && (ph.motor.IsVaulting || ph.motor.IsPulled));
             var bot = c.GetComponent<CombatBot>();
             if (bot) return bot.IsAlive && !bot.ExternalControl;
             // shooting range sparring partner
@@ -135,6 +142,42 @@ namespace FPS
             var go = new GameObject("KnifeDuel");
             var d = go.AddComponent<KnifeDuel>();
             d.Init(a, b);
+        }
+
+        // ------------------------------------------------------------------ forced start (the "Поножовщина" ability)
+
+        /// <summary>No duels at all right now: the sky arena, the drone war, the match is over.</summary>
+        public static bool Suspended => SkyArena.Active || DroneMode.Active || (MatchManager.Instance && MatchManager.Instance.Ended);
+
+        /// <summary>
+        /// Could <see cref="Force"/> lock these two together on this machine right now? Enemies, both free to fight
+        /// (<see cref="CanFight"/>), no time rewind playing, and at least one of them simulated here: the machine that
+        /// starts a duel is its authority, and a mirror sends its presses (DuelHit) to the owner of its opponent — that
+        /// must be the authority. A pair living entirely elsewhere has to be started by one of its owners.
+        /// </summary>
+        public static bool CanForce(Combatant a, Combatant b)
+            => a && b && a != b && a.IsEnemyOf(b) && !(a.remote && b.remote) && !Suspended && !TimeRewind.Playing
+               && CanFight(a) && CanFight(b);
+
+        /// <summary>
+        /// Forced start: <paramref name="a"/> and <paramref name="b"/> lock blades right now, no clash needed. The duel
+        /// is fought on <paramref name="a"/>'s spot: <paramref name="b"/> is pulled over during the intro (up or down a
+        /// step if it has to). This machine runs it (authority); a remote fighter's owner gets the mirror.
+        /// False (nothing happens) if <see cref="CanForce"/> says no.
+        /// </summary>
+        public static bool Force(Combatant a, Combatant b)
+        {
+            if (!CanForce(a, b)) return false;
+            swings.Remove(a); swings.Remove(b);
+            strikes.Remove(a); strikes.Remove(b);
+            Vector3 pa = a.transform.position;
+            Vector3 ax = b.transform.position - pa; ax.y = 0f;
+            if (ax.sqrMagnitude < 0.0004f) { ax = a.transform.forward; ax.y = 0f; }
+            if (ax.sqrMagnitude < 0.0004f) ax = Vector3.forward;
+            ax.Normalize();
+            var go = new GameObject("KnifeDuel (forced)");
+            go.AddComponent<KnifeDuel>().Init(a, b, false, 0, pa + ax * (Gap * 0.5f), ax, -1f, true);
+            return true;
         }
 
         // ------------------------------------------------------------------ fighters
@@ -167,6 +210,8 @@ namespace FPS
 
         Side a, b;
         bool mirror;   // online: the other machine runs this duel, here only our own fighter is driven
+        bool forced;   // started by the ability (Force): B may be pulled from afar, up or down a step
+        float introTime = IntroTime; // a forced duel takes a little longer to drag a far opponent over
         int duelId;
         int phase; // 0 intro, 1 fight, 2 finisher, 3 outro
         float t, fightT;
@@ -239,11 +284,12 @@ namespace FPS
             return s;
         }
 
-        void Init(Combatant ca, Combatant cb, bool isMirror = false, int id = 0, Vector3? c0 = null, Vector3? ax0 = null, float seed = -1f)
+        void Init(Combatant ca, Combatant cb, bool isMirror = false, int id = 0, Vector3? c0 = null, Vector3? ax0 = null, float seed = -1f, bool isForced = false)
         {
             a = MakeSide(ca);
             b = MakeSide(cb);
             mirror = isMirror;
+            forced = isForced;
             duelId = id != 0 ? id : Random.Range(1, int.MaxValue);
             Active.Add(this);
             wobbleSeed = seed >= 0f ? seed : Random.value * 10f;
@@ -256,6 +302,7 @@ namespace FPS
             center.y = Mathf.Min(pa.y, pb.y);
             if (c0.HasValue) center = c0.Value;
             if (ax0.HasValue && ax0.Value.sqrMagnitude > 0.0001f) axis = ax0.Value.normalized;
+            if (forced) introTime = Mathf.Clamp(0.6f + Vector3.Distance(pa, pb) * 0.045f, IntroTime, 1.35f);
 
             foreach (var s in new[] { a, b }) Grab(s);
             // the opponent lives on another machine: its owner takes over its side
@@ -266,6 +313,7 @@ namespace FPS
                         {
                             w.Write(duelId); w.Write((short)a.c.netId); w.Write((short)b.c.netId);
                             w.Write(center.x); w.Write(center.y); w.Write(center.z); w.Write(axis.x); w.Write(axis.z); w.Write(wobbleSeed);
+                            w.Write(forced);
                         });
             if (HasLocal)
             {
@@ -381,7 +429,7 @@ namespace FPS
             switch (phase)
             {
                 case 0:
-                    if (t >= IntroTime) { phase = 1; t = 0f; }
+                    if (t >= introTime) { phase = 1; t = 0f; }
                     break;
                 case 1:
                     UpdateFight(dt);
@@ -594,7 +642,7 @@ namespace FPS
         void PlaceFighters(float dt)
         {
             // the pair sways around its center; the one losing is pushed back, the winner leans in
-            float intro = phase == 0 ? Anim.Smooth(t / IntroTime) : 1f;
+            float intro = phase == 0 ? Anim.Smooth(t / introTime) : 1f;
             float sway = Mathf.Sin(wobble * 0.9f + wobbleSeed) * 9f + Mathf.Sin(wobble * 2.3f + wobbleSeed * 2f) * 3f;
             Vector3 ax = Quaternion.Euler(0f, phase <= 1 ? sway : 0f, 0f) * axis;
             float drift = shown * 0.22f;
@@ -612,7 +660,9 @@ namespace FPS
             if (s.strikeT >= 0f) want += facing.normalized * 0.11f * Mathf.Sin(Mathf.Clamp01(s.strikeT) * Mathf.PI);
             var tr = s.c.transform;
             want.y = tr.position.y;
-            if (Physics.Raycast(want + Vector3.up * 1f, Vector3.down, out var gh, 2.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+            // a forced duel may pull a fighter up onto the other one's step / ledge: probe the ground from that height too
+            float rise = forced ? Mathf.Max(0f, center.y - tr.position.y) : 0f;
+            if (Physics.Raycast(want + Vector3.up * (1f + rise), Vector3.down, out var gh, 2.5f + rise, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                 && !gh.collider.transform.IsChildOf(tr))
                 want.y = Mathf.Lerp(want.y, gh.point.y, 0.5f);
             Vector3 pos = phase == 0 ? Vector3.Lerp(s.startPos, want, intro) : Vector3.Lerp(tr.position, want, 1f - Mathf.Exp(-12f * dt));
@@ -815,7 +865,7 @@ namespace FPS
             {
                 // swoop: an arc around the pair from the player's eyes into the first framing
                 FramedPose(shot, 0f, myPos, otherPos, ax, right, mid, ia, ib, out var tp, out var tr, out fov);
-                float k = Anim.Smooth(t / IntroTime);
+                float k = Anim.Smooth(t / introTime);
                 Vector3 c0 = mid + Vector3.up * 1.3f;
                 Vector3 from = camFromPos - c0, to = tp - c0;
                 pos = c0 + Vector3.Slerp(from, to, k);
@@ -987,6 +1037,7 @@ namespace FPS
                     Vector3 c = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                     Vector3 ax = new Vector3(r.ReadSingle(), 0f, r.ReadSingle());
                     float seed = r.ReadSingle();
+                    bool isForced = r.ReadBoolean();
                     if (!ca || !cb || ById(id) != null) return;
                     // both machines noticed the same clash at once: the authority with the lower id wins
                     var mine = Of(self);
@@ -994,6 +1045,7 @@ namespace FPS
                     {
                         var other = mine.a.c == self ? mine.b.c : mine.a.c;
                         bool samePair = other == ca || other == cb;
+                        if (!samePair && sender) NetGame.SendAbilityEffect(sender, self, AbilityNetEffect.DuelAbort, w => w.Write(id)); // already fighting somebody else
                         if (!samePair || mine.mirror) return;
                         if (sender && self.netId < sender.netId) return; // ours stands, theirs gets dropped by our DuelStart
                         mine.duelId = 0;
@@ -1002,9 +1054,15 @@ namespace FPS
                         mine.ReleaseCamera();
                         Destroy(mine.gameObject);
                     }
+                    else if (!CanFight(self))
+                    {
+                        // our fighter can't fight here (died, busy in a minigame, phasing...): the authority drops the duel
+                        if (sender) NetGame.SendAbilityEffect(sender, self, AbilityNetEffect.DuelAbort, w => w.Write(id));
+                        return;
+                    }
                     if (!ca.alive || !cb.alive) return;
                     var go = new GameObject("KnifeDuel (mirror)");
-                    go.AddComponent<KnifeDuel>().Init(ca, cb, true, id, c, ax, seed);
+                    go.AddComponent<KnifeDuel>().Init(ca, cb, true, id, c, ax, seed, isForced);
                     break;
                 }
                 case AbilityNetEffect.DuelHit:

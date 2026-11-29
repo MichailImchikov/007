@@ -231,7 +231,7 @@ namespace FPS
         {
             if (dead || executing || SkyArena.IsGunner(combatant)) return default;
             if (Teams.Friendly(info.attacker, combatant)) return default; // no friendly fire in team games
-            if (TicTacToe.Protects(combatant)) return default; // tic-tac-toe: both players untouchable
+            if (MiniGames.Protects(combatant)) return default; // tic-tac-toe / ping-pong / fighting / race winner: untouchable
             if (KnifeDuel.Blocks(info, combatant)) return default; // knife duel: untouchable / the blades just locked
             if (abilities && abilities.TryDeflect(info)) return default;
             if (abilities) info.amount *= abilities.IncomingDamageScale; // laser eyes: hardly scratched
@@ -275,7 +275,7 @@ namespace FPS
 
         public bool CanBeExecutedBy(Transform attacker)
         {
-            if (dead || executing || external || KnifeDuel.InDuel(combatant) || TicTacToe.InGame(combatant)) return false;
+            if (dead || executing || external || KnifeDuel.InDuel(combatant) || MiniGames.Busy(combatant)) return false;
             Vector3 to = transform.position - attacker.position; to.y = 0f;
             float d = to.magnitude;
             if (d > 1.9f || d < 0.2f) return false;
@@ -477,7 +477,7 @@ namespace FPS
             Vector3 bestAim = Vector3.zero;
             foreach (var c in Combatant.All)
             {
-                if (!c || !c.alive || !combatant.IsEnemyOf(c) || KnifeDuel.InDuel(c) || TicTacToe.InGame(c)) continue; // duelists / players can't be hurt
+                if (!c || !c.alive || !combatant.IsEnemyOf(c) || KnifeDuel.InDuel(c) || MiniGames.Busy(c)) continue; // duelists / players can't be hurt
                 Vector3 to = c.Chest - transform.position;
                 float d = to.magnitude;
                 // invisible: only the floating weapon gives them away up close, or their own gunfire

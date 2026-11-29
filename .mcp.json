@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "unity-mcp": {
+      "command": "C:/Users/Gangster777/.unity/relay/relay_win.exe",
+      "args": ["--mcp", "--project-path", "C:/Users/Gangster777/Desktop/007"]
+    }
+  }
+}
