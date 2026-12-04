@@ -340,7 +340,7 @@ namespace FPS
             if (crystalOrbit) crystalOrbit.Rotate(Vector3.up, -18f * dt, Space.Self);
             if (glow) glow.intensity = (4.2f + Mathf.Sin(Time.time * 4f) * 0.6f) * fade;
 
-            if (!visualOnly) UpdateCasterHeal(dt);
+            UpdateCasterHeal(dt);
 
             if (life <= 0f)
             {
@@ -353,7 +353,7 @@ namespace FPS
 
         void FixedUpdate()
         {
-            if (!open || collapsed || visualOnly) return;
+            if (!open || collapsed) return;
 
             foreach (var key in bodies.Keys) cleanupRbs.Add(key);
             for (int i = 0; i < cleanupRbs.Count; i++)

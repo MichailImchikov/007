@@ -122,12 +122,15 @@ namespace FPS
             glow.intensity = 2.6f;
             glow.shadows = LightShadows.None;
 
-            if (!visualOnly)
-            {
-                hitCol = gameObject.AddComponent<SphereCollider>();
-                hitCol.center = new Vector3(0f, 0.45f, 0f);
-                hitCol.radius = 0.42f;
-            }
+            hitCol = gameObject.AddComponent<SphereCollider>();
+            hitCol.center = new Vector3(0f, 0.45f, 0f);
+            hitCol.radius = 0.42f;
+        }
+
+        public void FizzleAndDestroy()
+        {
+            FizzleFX(transform.position + Vector3.up * 0.4f);
+            Destroy(gameObject);
         }
 
         Transform MakeOrbitRing(string name, Transform parent, Vector3 euler, float r, float w, Color col)
@@ -218,17 +221,29 @@ namespace FPS
 
         public DamageResult TakeDamage(DamageInfo info)
         {
-            if (visualOnly || health <= 0f) return default;
+            if (health <= 0f) return default;
             if (info.attacker && owner && !owner.IsEnemyOf(info.attacker) && info.attacker != owner) return default;
+
+            if (visualOnly)
+            {
+                FX.Ensure().SparkBurst(info.point, info.normal, 8, 6f);
+                ProcAudio.PlayAt(Sfx.ImpactMetal, info.point, 0.65f, 0.12f);
+                if (Net.Active && owner && owner.remote)
+                    NetGame.SendAbilityEffect(owner, info.attacker, AbilityNetEffect.PortalBlink, w => w.Write(info.amount));
+                health -= info.amount;
+                bool remoteKilled = health <= 0f;
+                if (remoteKilled) FizzleAndDestroy();
+                return new DamageResult { applied = true, killed = remoteKilled, dealt = info.amount };
+            }
+
             health -= info.amount;
             FX.Ensure().SparkBurst(info.point, info.normal, 8, 6f);
             ProcAudio.PlayAt(Sfx.ImpactMetal, info.point, 0.65f, 0.12f);
             bool killed = health <= 0f;
             if (killed)
             {
-                FizzleFX(transform.position + Vector3.up * 0.4f);
                 onDestroyed?.Invoke();
-                Destroy(gameObject);
+                FizzleAndDestroy();
             }
             return new DamageResult { applied = true, killed = killed, dealt = info.amount };
         }

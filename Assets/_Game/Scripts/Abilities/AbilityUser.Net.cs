@@ -18,7 +18,7 @@ namespace FPS
         Blind, Area, Teleport, Pull, PullEnd, ClonePop, TttStart, TttBoard, TttMove, TttEnd, DuelStart, DuelHit, DuelState, DuelEnd, DuelAbort,
         // one channel per newer ability; the feature writes its own sub-opcode first and parses the rest itself
         PingPong, Brawl, KnifeFight, CarRace, BombHead,
-        BlackHole, BounceZone, ThunderDash
+        BlackHole, BounceZone, ThunderDash, PortalBlink
     }
 
     /// <summary>
@@ -314,6 +314,7 @@ namespace FPS
                 case AbilityNetEffect.BlackHole: OnBlackHoleEffect(caster, r); break;
                 case AbilityNetEffect.BounceZone: OnBounceZoneEffect(caster, r); break;
                 case AbilityNetEffect.ThunderDash: OnThunderDashEffect(caster, r); break;
+                case AbilityNetEffect.PortalBlink: OnPortalBeaconHitEffect(caster, r); break;
                 case AbilityNetEffect.PullEnd:
                 {
                     bool stun = r.ReadBoolean();

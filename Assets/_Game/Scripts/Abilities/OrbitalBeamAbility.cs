@@ -477,7 +477,7 @@ namespace FPS
             float r2 = radius * radius;
             foreach (var c in Combatant.All)
             {
-                if (!c || !c.alive || c.remote) continue;
+                if (!c || !c.alive) continue;
                 if (caster && (c == caster || Teams.Friendly(caster, c))) continue;
                 Vector3 p = c.Chest;
                 if (p.y < pos.y - 1.5f || p.y > pos.y + 18f) continue;

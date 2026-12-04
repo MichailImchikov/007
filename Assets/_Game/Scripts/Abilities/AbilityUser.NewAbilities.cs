@@ -28,7 +28,7 @@ namespace FPS
         public bool BluePortalPlaced { get; private set; }
         public bool OrangePortalPlaced { get; private set; }
 
-        PortalBeacon portalBeacon;
+        PortalBeacon portalBeacon, remotePortalBeacon;
         float portalTimeLeft, portalDur = 18f;
 
         float domeSpeedScale = 1f;
@@ -177,6 +177,7 @@ namespace FPS
         {
             portalBeacon = null;
             portalTimeLeft = 0f;
+            SendEvent(AbilityNetEvent.PortalBlink, w => w.Write((byte)2));
             if (Type == AbilityType.PortalBlink && Cooldown <= 0f)
                 Cooldown = CooldownTotal = 8f;
             if (isPlayer && self && self.alive)
@@ -190,14 +191,38 @@ namespace FPS
             {
                 Vector3 o = RV(r), dir = RV(r);
                 float dur = r.ReadSingle();
-                PortalBeacon.Throw(self, o, dir, dur, true, null);
+                if (remotePortalBeacon) Destroy(remotePortalBeacon.gameObject);
+                remotePortalBeacon = PortalBeacon.Throw(self, o, dir, dur, true, null);
                 ProcAudio.PlayAt(Sfx.Throw, o, 0.7f, 0.1f);
             }
             else if (op == 1)
             {
+                if (remotePortalBeacon) { Destroy(remotePortalBeacon.gameObject); remotePortalBeacon = null; }
                 Vector3 from = RV(r), to = RV(r);
                 PortalBeacon.WarpFX(from, to);
             }
+            else if (op == 2)
+            {
+                if (remotePortalBeacon)
+                {
+                    remotePortalBeacon.FizzleAndDestroy();
+                    remotePortalBeacon = null;
+                }
+            }
+        }
+
+        void OnPortalBeaconHitEffect(Combatant attacker, BinaryReader r)
+        {
+            float dmg = r.ReadSingle();
+            if (!portalBeacon) return;
+            portalBeacon.TakeDamage(new DamageInfo
+            {
+                amount = dmg,
+                point = portalBeacon.transform.position + Vector3.up * 0.4f,
+                normal = Vector3.up,
+                direction = Vector3.down,
+                attacker = attacker
+            });
         }
 
         // ------------------------------------------------------------------ BounceZone
@@ -479,10 +504,7 @@ namespace FPS
                 ThunderDashFX.SpawnChainArc(closest, p);
 
                 if (c.remote)
-                {
                     EffectOn(c, AbilityNetEffect.ThunderDash, w => { W(w, closest); W(w, p); }, null);
-                    continue;
-                }
 
                 var dmg = c.GetComponent<IDamageable>() ?? c.GetComponentInParent<IDamageable>();
                 if (dmg == null) continue;
@@ -511,7 +533,7 @@ namespace FPS
                     }
                     if (isPlayer) Say("ПЕРЕЗАГРУЗКА МОЛНИИ!", "Убийство в рывке — мгновенный откат!", AbilityDB.Get(AbilityType.ThunderDash).color);
                 }
-                else
+                else if (!c.remote)
                 {
                     var u = c.abilities;
                     if (u && u.puppet != null && !u.puppet.ExternalControl) u.puppet.Stun(0.55f);
@@ -646,6 +668,11 @@ namespace FPS
             {
                 Destroy(portalBeacon.gameObject);
                 portalBeacon = null;
+            }
+            if (remotePortalBeacon)
+            {
+                Destroy(remotePortalBeacon.gameObject);
+                remotePortalBeacon = null;
             }
             portalTimeLeft = 0f;
 

@@ -390,13 +390,13 @@ namespace FPS
                 return;
             }
 
-            if (!visualOnly && Linked && age > 0.15f)
+            if (Linked && age > 0.15f)
                 CheckCombatantTeleports();
         }
 
         void FixedUpdate()
         {
-            if (visualOnly || !Linked || age <= 0.15f) return;
+            if (!Linked || age <= 0.15f) return;
 
             int n = Physics.OverlapSphereNonAlloc(transform.position, 1.35f, sharedCols, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             float now = Time.time;
