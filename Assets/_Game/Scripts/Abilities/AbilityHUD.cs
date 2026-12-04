@@ -198,8 +198,9 @@ namespace FPS
                 nameText.color = Color.Lerp(Color.white, info.color, 0.35f);
                 string uses = user.UsesLeft > 0 ? $"   x{user.UsesLeft}" : "";
                 infoText.text = user.Building ? $"строим: осталось {user.BuildLeft}   <b>[V]</b> — выйти"
-                              : user.PortalGunActive ? "<b>ЛКМ</b> синий  •  <b>ПКМ</b> оранжевый  •  <b>[V]</b>"
+                              : user.PortalGunPending ? "синий портал готов   <b>[V]</b> — оранжевый (2/2)"
                               : user.PortalActive ? $"маяк активен ({user.PortalDistance:0} м)   <b>[V]</b> — телепорт"
+                              : ready && user.Type == AbilityType.PortalGun ? "<b>[V]</b> — синий портал (1/2)" + uses
                               : ready ? "<b>[V]</b> — готово" + uses : $"перезарядка {user.Cooldown:0.0} с" + uses;
                 infoText.supportRichText = true;
                 cdFill.fillAmount = ready ? 0f : Mathf.Clamp01(user.Cooldown / Mathf.Max(0.01f, user.CooldownTotal));

@@ -15,6 +15,8 @@ namespace FPS
         float radius, life, total, wobble, impactFlash;
         bool visualOnly;
         Transform shell, ringA, ringB;
+        readonly Transform[] liftRings = new Transform[3];
+        readonly float[] liftPhase = new float[3];
         Material bubbleMat, padHoloMat;
         Light glow;
         readonly Dictionary<Combatant, float> cd = new Dictionary<Combatant, float>();
@@ -70,6 +72,14 @@ namespace FPS
 
             ringA = MakeRing("OrbitalRingA", new Vector3(0f, 0.5f, 0f), new Vector3(32f, 0f, -18f), radius * 0.92f, 0.09f, new Color(c.r, c.g, c.b, 0.95f));
             ringB = MakeRing("OrbitalRingB", new Vector3(0f, 0.5f, 0f), new Vector3(-35f, 45f, 20f), radius * 0.78f, 0.075f, new Color(lime.r, lime.g, lime.b, 0.92f));
+
+            // 3 rising trampoline launch rings telegraphing upward boost
+            for (int i = 0; i < liftRings.Length; i++)
+            {
+                liftPhase[i] = i / (float)liftRings.Length;
+                liftRings[i] = MakeRing("LiftRing_" + i, Vector3.up * 0.1f, Vector3.zero, radius * 0.72f, 0.065f,
+                    Color.Lerp(c, lime, i * 0.4f));
+            }
 
             BuildUpwardParticles(c, lime);
 
@@ -174,6 +184,16 @@ namespace FPS
             if (glow) glow.intensity = (3.2f + impactFlash * 3.5f) * appear;
             if (ringA) { ringA.Rotate(Vector3.up, 105f * dt); ringA.localScale = Vector3.one * appear; }
             if (ringB) { ringB.Rotate(Vector3.up, -135f * dt); ringB.localScale = Vector3.one * appear; }
+
+            for (int i = 0; i < liftRings.Length; i++)
+            {
+                if (!liftRings[i]) continue;
+                liftPhase[i] = (liftPhase[i] + dt * (0.72f + impactFlash * 0.9f)) % 1f;
+                float t = liftPhase[i];
+                liftRings[i].localPosition = Vector3.up * (0.08f + t * radius * 1.15f);
+                float rScale = Mathf.Lerp(0.45f, 1.05f, Mathf.Sin(t * Mathf.PI)) * appear;
+                liftRings[i].localScale = Vector3.one * rScale;
+            }
 
             if (!visualOnly) CheckBounces();
         }

@@ -155,6 +155,9 @@ namespace FPS
         public void Give(AbilityType type, AbilityType shown)
         {
             ClearRouletteState();
+            portalGunSecondPending = false;
+            BluePortalPlaced = false;
+            OrangePortalPlaced = false;
             Type = type;
             Shown = shown == AbilityType.None ? type : shown;
             var info = AbilityDB.Get(Shown);
@@ -187,7 +190,18 @@ namespace FPS
                 {
                     var pinfo = AbilityDB.Get(t);
                     Cooldown = CooldownTotal = Mathf.Max(0.5f, pinfo.cooldown);
-                    if (UsesLeft > 0 && --UsesLeft == 0) { Type = AbilityType.None; Shown = AbilityType.None; }
+                    if (UsesLeft > 0 && --UsesLeft == 0) { Type = AbilityType.None; Shown = AbilityType.None; Cooldown = 0f; }
+                }
+                return true;
+            }
+            if (t == AbilityType.PortalGun)
+            {
+                if (!ExecutePortalGun(AbilityDB.Get(t), out bool startCd)) return false;
+                if (startCd)
+                {
+                    var pinfo = AbilityDB.Get(t);
+                    Cooldown = CooldownTotal = Mathf.Max(0.5f, pinfo.cooldown);
+                    if (UsesLeft > 0 && --UsesLeft == 0) { Type = AbilityType.None; Shown = AbilityType.None; Cooldown = 0f; }
                 }
                 return true;
             }
@@ -197,8 +211,8 @@ namespace FPS
             var info = AbilityDB.Get(t == AbilityType.ChickenTrap ? Shown : t);
             Cooldown = CooldownTotal = Mathf.Max(0.5f, info.cooldown);
             if (thunderKillResetPending) { Cooldown = 0f; CooldownTotal = 1f; thunderKillResetPending = false; }
-            if (t == AbilityType.ChickenTrap) { Type = AbilityType.None; Shown = AbilityType.None; Cooldown = 0f; }
-            else if (UsesLeft > 0 && --UsesLeft == 0) { Type = AbilityType.None; Shown = AbilityType.None; }
+            if (t == AbilityType.ChickenTrap || t == AbilityType.CarRace) { Type = AbilityType.None; Shown = AbilityType.None; Cooldown = 0f; UsesLeft = -1; }
+            else if (UsesLeft > 0 && --UsesLeft == 0) { Type = AbilityType.None; Shown = AbilityType.None; Cooldown = 0f; }
             return true;
         }
 
@@ -358,13 +372,13 @@ namespace FPS
             {
                 if (rocketAim) UpdateRocketAim(dt);
                 else if (GameInput.AbilityPressed && Type == AbilityType.ButtRocket) BeginRocketAim();
-                else if (GameInput.AbilityPressed) { if (Building) EndBuild(); else if (PortalGunActive) EndPortalGun(); else TryActivate(); }
+                else if (GameInput.AbilityPressed) { if (Building) EndBuild(); else TryActivate(); }
                 DebugCycle();
                 if (NearbyPickup && GameInput.PickupPressed && (!loadout || !loadout.LookedPickup) && !Busy) NearbyPickup.Take(this);
             }
 
             if (rocketAim && !self.alive) CancelRocketAim();
-            bool lowerAll = Morphed || Parrying || Building || InTicTacToe || Lasering || rocketAim || SkyArena.LocalRunner || BombHeaded || PortalGunActive || MiniGames.LowersWeapon(self);
+            bool lowerAll = Morphed || Parrying || Building || InTicTacToe || Lasering || rocketAim || SkyArena.LocalRunner || BombHeaded || MiniGames.LowersWeapon(self);
             if (rocketAim) { motor.SpeedMultiplier *= 0.5f; motor.BlockSprint = true; }
             WeaponController.AbilityLower = lowerAll ? 1f : 0f;
             if (loadout) loadout.ActionsBlocked = lowerAll;
@@ -384,10 +398,11 @@ namespace FPS
 
         void ApplyVisibility()
         {
+            bool coneHidden = !isPlayer && TopDownMode.IsHiddenByVisionCone(self);
             bool flicker = phaseT > 0f && !isPlayer && Mathf.Repeat(Time.time * 9f, 1f) < 0.45f;
-            bool bodyOn = !Morphed && !Invisible && !flicker;
-            bool gunOn = !Morphed && !Parrying && !flicker && !SkyArena.KnifeOnly(self);
-            int key = (bodyOn ? 1 : 0) | (gunOn ? 2 : 0) | (flicker ? 4 : 0) | (SkyArena.Active ? 8 : 0);
+            bool bodyOn = !Morphed && !Invisible && !flicker && !coneHidden;
+            bool gunOn = !Morphed && !Parrying && !flicker && !SkyArena.KnifeOnly(self) && !coneHidden;
+            int key = (bodyOn ? 1 : 0) | (gunOn ? 2 : 0) | (flicker ? 4 : 0) | (SkyArena.Active ? 8 : 0) | (coneHidden ? 16 : 0);
             if (key == visKey) return;
             visKey = key;
             if (rig)
@@ -395,7 +410,7 @@ namespace FPS
                 foreach (var r in rig.renderers) if (r) r.enabled = bodyOn;
                 if (rig.weaponSocket) foreach (Transform ch in rig.weaponSocket) ch.gameObject.SetActive(gunOn);
             }
-            if (botSword) botSword.gameObject.SetActive(!flicker);
+            if (botSword) botSword.gameObject.SetActive(!flicker && !coneHidden);
         }
 
         // ------------------------------------------------------------------ death / respawn

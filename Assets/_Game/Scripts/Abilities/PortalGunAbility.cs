@@ -18,7 +18,7 @@ namespace FPS
         Transform orb;
         readonly RaycastHit[] hits = new RaycastHit[12];
 
-        static Material trailMat;
+        static Material trailMat, shellMatBlue, shellMatOrange;
 
         public static PortalOrbProjectile Fire(Combatant owner, Vector3 origin, Vector3 dir, bool isOrange, bool visualOnly)
         {
@@ -37,8 +37,21 @@ namespace FPS
         {
             if (!trailMat) trailMat = FX.MakeParticleMat("PortalOrbTrail", Texture2D.whiteTexture, false, Color.white, true);
             Color col = PortalSurface.ColorOf(isOrange);
-            var mat = AbilityProps.Mat(col, 2.8f, 0.9f);
-            orb = AbilityProps.Part(PrimitiveType.Sphere, transform, Vector3.zero, Vector3.one * 0.24f, mat, null, false);
+            var mat = AbilityProps.Mat(col, 2.2f, 0.9f);
+            orb = AbilityProps.Part(PrimitiveType.Sphere, transform, Vector3.zero, Vector3.one * 0.20f, mat, null, false);
+            var holoSh = Shader.Find("FPS/HoloEnergy");
+            if (holoSh)
+            {
+                ref Material shellMat = ref (isOrange ? ref shellMatOrange : ref shellMatBlue);
+                if (!shellMat)
+                {
+                    shellMat = new Material(holoSh) { name = isOrange ? "PortalOrbShell_Orange" : "PortalOrbShell_Blue" };
+                    shellMat.SetColor("_ColorA", new Color(col.r * 2.1f, col.g * 2.1f, col.b * 2.1f, 1f));
+                    shellMat.SetColor("_ColorB", new Color(1.6f, 1.6f, 1.6f, 1f));
+                    shellMat.SetFloat("_ScanFreq", 18f);
+                }
+                AbilityProps.Part(PrimitiveType.Sphere, orb, Vector3.zero, Vector3.one * 1.55f, shellMat, null, false);
+            }
 
             var tr = gameObject.AddComponent<TrailRenderer>();
             tr.sharedMaterial = trailMat;
@@ -295,8 +308,8 @@ namespace FPS
         {
             if (!sparkMat) sparkMat = FX.MakeParticleMat("PortalSparkMat", FX.SoftCircle(32, 1.3f), true, Color.white, true);
             Color col = ColorOf(IsOrange);
-            Color hdrRim = new Color(col.r * 3.4f, col.g * 3.4f, col.b * 3.4f, 1f);
-            Color hdrCore = new Color(col.r * 1.1f, col.g * 1.1f, col.b * 1.1f, 1f);
+            Color hdrRim = new Color(col.r * 2.25f, col.g * 2.25f, col.b * 2.25f, 1f);
+            Color hdrCore = new Color(col.r * 1.15f, col.g * 1.15f, col.b * 1.15f, 1f);
 
             var sh = Shader.Find("FPS/PortalSurface");
             surfaceMat = sh

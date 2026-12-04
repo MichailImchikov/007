@@ -82,6 +82,7 @@ namespace FPS
         void Awake()
         {
             Instance = this;
+            CarRace.ResetMatchUsage();
             Time.timeScale = 1f;
             GameInput.Blocked = false;
             TimeLeft = MatchSettings.timeLimit;

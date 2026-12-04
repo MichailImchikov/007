@@ -426,7 +426,7 @@ namespace FPS
 
         void NextRound()
         {
-            bool decided = F[0].wins >= 2 || F[1].wins >= 2 || round >= 5;
+            bool decided = F[0].wins >= 1 || F[1].wins >= 1 || round >= 1;
             if (!decided) { round++; ResetRound(); syncT = 0f; return; }
             matchWinner = F[0].wins > F[1].wins ? 0 : F[1].wins > F[0].wins ? 1 : F[1].hp > F[0].hp ? 1 : 0;
             phase = 3; phaseT = 0f; syncT = 0f;

@@ -20,6 +20,7 @@ namespace FPS
         }
 
         readonly List<Bolt> bolts = new List<Bolt>();
+        readonly List<Transform> machRings = new List<Transform>();
         float life, total = 0.48f, jitterT;
         Light flash;
         Transform tunnel;
@@ -33,7 +34,13 @@ namespace FPS
 
         public static void SpawnDashTrail(Vector3 start, Vector3 end, Quaternion facing)
         {
-            AfterimageGhost.Spawn(start, facing);
+            // 3-ghost electric echo trail along the dash path
+            AfterimageGhost.Spawn(start, facing, 0.92f, 0f);
+            if ((end - start).sqrMagnitude > 6f)
+            {
+                AfterimageGhost.Spawn(Vector3.Lerp(start, end, 0.36f), facing, 0.62f, 0.45f);
+                AfterimageGhost.Spawn(Vector3.Lerp(start, end, 0.70f), facing, 0.40f, 0.85f);
+            }
 
             var go = new GameObject("ThunderDashBolts");
             var fx = go.AddComponent<ThunderDashFX>();
@@ -95,12 +102,40 @@ namespace FPS
                     : FX.MakeParticleMat("DashTunnelFallback", Texture2D.whiteTexture, false, new Color(0.28f, 0.9f, 1f, 0.28f), true);
                 if (sh)
                 {
-                    tunnelMat.SetColor("_ColorA", new Color(0.35f, 2.4f, 3.2f, 1f));
-                    tunnelMat.SetColor("_ColorB", new Color(1.8f, 2.8f, 3.5f, 1f));
-                    tunnelMat.SetFloat("_ScanFreq", 8f);
+                    tunnelMat.SetColor("_ColorA", new Color(0.25f, 1.85f, 2.45f, 1f));
+                    tunnelMat.SetColor("_ColorB", new Color(1.15f, 2.15f, 2.65f, 1f));
+                    tunnelMat.SetFloat("_ScanFreq", 10f);
                 }
                 tunnel = AbilityProps.Part(PrimitiveType.Cylinder, transform, Vector3.Lerp(a, b, 0.5f), new Vector3(0.95f, len * 0.5f, 0.95f), tunnelMat, null, false);
                 tunnel.up = diff / len;
+
+                // 3 expanding Mach shock rings perpendicular to the dash trajectory
+                Vector3 axis = diff / len;
+                Quaternion ringRot = Quaternion.FromToRotation(Vector3.up, axis);
+                for (int r = 0; r < 3; r++)
+                {
+                    float frac = 0.22f + r * 0.28f;
+                    var rgo = new GameObject("DashMachRing_" + r);
+                    rgo.transform.SetParent(transform, false);
+                    rgo.transform.position = Vector3.Lerp(a, b, frac);
+                    rgo.transform.rotation = ringRot;
+                    var rlr = rgo.AddComponent<LineRenderer>();
+                    rlr.sharedMaterial = boltMat;
+                    rlr.useWorldSpace = false;
+                    rlr.loop = true;
+                    const int Segs = 28;
+                    rlr.positionCount = Segs;
+                    for (int s = 0; s < Segs; s++)
+                    {
+                        float ang = s / (float)Segs * Mathf.PI * 2f;
+                        rlr.SetPosition(s, new Vector3(Mathf.Cos(ang) * 0.85f, 0f, Mathf.Sin(ang) * 0.85f));
+                    }
+                    rlr.startWidth = rlr.endWidth = 0.085f;
+                    rlr.startColor = rlr.endColor = new Color(0.42f, 0.96f, 1f, 0.9f);
+                    rlr.shadowCastingMode = ShadowCastingMode.Off;
+                    rlr.receiveShadows = false;
+                    machRings.Add(rgo.transform);
+                }
             }
 
             var lgo = new GameObject("ThunderLight");
@@ -178,6 +213,20 @@ namespace FPS
                 float r = 0.95f * fade;
                 tunnel.localScale = new Vector3(r, s.y, r);
             }
+            float expand = 1f + (1f - fade) * 1.45f;
+            for (int i = 0; i < machRings.Count; i++)
+            {
+                var rt = machRings[i];
+                if (!rt) continue;
+                rt.localScale = Vector3.one * (expand * (0.85f + i * 0.14f));
+                var rlr = rt.GetComponent<LineRenderer>();
+                if (rlr)
+                {
+                    rlr.widthMultiplier = fade;
+                    var rc = rlr.startColor; rc.a = fade * 0.85f;
+                    rlr.startColor = rlr.endColor = rc;
+                }
+            }
             if (tunnelMat && tunnelMat.HasProperty("_Fade")) tunnelMat.SetFloat("_Fade", fade * fade);
             if (flash) flash.intensity = 7.5f * fade * fade;
         }
@@ -190,12 +239,13 @@ namespace FPS
         float life = 0.9f, total = 0.9f;
         static Material sparkMat;
 
-        public static void Spawn(Vector3 pos, Quaternion rot)
+        public static void Spawn(Vector3 pos, Quaternion rot, float duration = 0.9f, float hueShift = 0f)
         {
             var go = new GameObject("DashAfterimage");
             go.transform.SetPositionAndRotation(pos, rot);
             var g = go.AddComponent<AfterimageGhost>();
-            g.Build();
+            g.life = g.total = Mathf.Max(0.25f, duration);
+            g.Build(hueShift);
         }
 
         void OnDestroy()
@@ -203,7 +253,7 @@ namespace FPS
             if (mat) Destroy(mat);
         }
 
-        void Build()
+        void Build(float hueShift)
         {
             if (!sparkMat) sparkMat = FX.MakeParticleMat("AfterimageSparkMat", FX.SoftCircle(16, 1f), true, Color.white, true);
             var sh = Shader.Find("FPS/HoloEnergy");
@@ -212,18 +262,20 @@ namespace FPS
                 : FX.MakeParticleMat("AfterimageFallback", Texture2D.whiteTexture, false, new Color(0.28f, 0.9f, 1f, 0.6f), true);
             if (sh)
             {
-                mat.SetColor("_ColorA", new Color(0.35f, 2.8f, 3.5f, 1f));
-                mat.SetColor("_ColorB", new Color(1.8f, 3.1f, 3.8f, 1f));
+                Color cA = Color.Lerp(new Color(0.28f, 2.0f, 2.55f, 1f), new Color(0.65f, 1.35f, 2.55f, 1f), hueShift);
+                Color cB = Color.Lerp(new Color(1.25f, 2.25f, 2.65f, 1f), new Color(1.45f, 0.65f, 2.55f, 1f), hueShift);
+                mat.SetColor("_ColorA", cA);
+                mat.SetColor("_ColorB", cB);
                 mat.SetFloat("_ScanFreq", 30f);
-                mat.SetFloat("_FresnelPow", 1.2f);
+                mat.SetFloat("_FresnelPow", 1.3f);
             }
 
             AbilityProps.Part(PrimitiveType.Sphere, transform, new Vector3(0f, 1.62f, 0f), new Vector3(0.24f, 0.27f, 0.24f), mat, null, false);
-            AbilityProps.Part(PrimitiveType.Cube, transform, new Vector3(0f, 1.12f, 0f), new Vector3(0.42f, 0.62f, 0.22f), mat, new Vector3(14f, 0f, 0f), false);
-            AbilityProps.Part(PrimitiveType.Cube, transform, new Vector3(-0.29f, 1.12f, -0.08f), new Vector3(0.13f, 0.52f, 0.13f), mat, new Vector3(-28f, 0f, 12f), false);
-            AbilityProps.Part(PrimitiveType.Cube, transform, new Vector3(0.29f, 1.12f, -0.08f), new Vector3(0.13f, 0.52f, 0.13f), mat, new Vector3(-28f, 0f, -12f), false);
-            AbilityProps.Part(PrimitiveType.Cube, transform, new Vector3(-0.12f, 0.45f, -0.05f), new Vector3(0.15f, 0.72f, 0.15f), mat, new Vector3(-16f, 0f, 0f), false);
-            AbilityProps.Part(PrimitiveType.Cube, transform, new Vector3(0.12f, 0.45f, 0.12f), new Vector3(0.15f, 0.72f, 0.15f), mat, new Vector3(22f, 0f, 0f), false);
+            AbilityProps.Part(PrimitiveType.Capsule, transform, new Vector3(0f, 1.12f, 0f), new Vector3(0.38f, 0.34f, 0.22f), mat, new Vector3(14f, 0f, 0f), false);
+            AbilityProps.Part(PrimitiveType.Capsule, transform, new Vector3(-0.29f, 1.12f, -0.08f), new Vector3(0.12f, 0.28f, 0.12f), mat, new Vector3(-28f, 0f, 12f), false);
+            AbilityProps.Part(PrimitiveType.Capsule, transform, new Vector3(0.29f, 1.12f, -0.08f), new Vector3(0.12f, 0.28f, 0.12f), mat, new Vector3(-28f, 0f, -12f), false);
+            AbilityProps.Part(PrimitiveType.Capsule, transform, new Vector3(-0.12f, 0.45f, -0.05f), new Vector3(0.14f, 0.38f, 0.14f), mat, new Vector3(-16f, 0f, 0f), false);
+            AbilityProps.Part(PrimitiveType.Capsule, transform, new Vector3(0.12f, 0.45f, 0.12f), new Vector3(0.14f, 0.38f, 0.14f), mat, new Vector3(22f, 0f, 0f), false);
 
             var pgo = new GameObject("GhostSparks");
             pgo.transform.SetParent(transform, false);

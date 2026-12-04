@@ -23,7 +23,7 @@ namespace FPS
         public int BuildLeft => buildLeft;
         /// <summary>Extra aim error in degrees for bots (confusion).</summary>
         public float AimPenalty => Confused ? 9f : 0f;
-        bool ExtraBlocksShooting => InTicTacToe || Lasering || bsodT > 0f || launched || building || screamT > 0f || BombHeaded || PortalGunActive || MiniGames.BlocksShooting(self);
+        bool ExtraBlocksShooting => InTicTacToe || Lasering || bsodT > 0f || launched || building || screamT > 0f || BombHeaded || MiniGames.BlocksShooting(self);
 
         const float ShrinkScale = 0.4f, BigHeadScale = 3.2f;
 
@@ -74,7 +74,6 @@ namespace FPS
         {
             c = Color.white;
             if (isPlayer && SkyArena.Active && !SkyArena.IsGunner(self)) { c = AbilityDB.Get(AbilityType.SkyArena).color; return SkyArena.Fraction; }
-            if (PortalGunActive) { c = AbilityDB.Get(AbilityType.PortalGun).color; return PortalGunFraction; }
             if (PortalActive) { c = AbilityDB.Get(AbilityType.PortalBlink).color; return PortalFraction; }
             if (isPlayer && TopDownMode.Active) { c = AbilityDB.Get(AbilityType.TopDown).color; return TopDownMode.Fraction; }
             if (isPlayer && PinheadMode.Active) { c = AbilityDB.Get(AbilityType.Pinhead).color; return PinheadMode.Fraction; }

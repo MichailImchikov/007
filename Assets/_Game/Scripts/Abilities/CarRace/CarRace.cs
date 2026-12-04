@@ -30,6 +30,9 @@ namespace FPS
 
         /// <summary>A race is running (on this machine).</summary>
         public static bool Active => Instance && Instance.active;
+        /// <summary>True once a CarRace has already been triggered during the current match.</summary>
+        public static bool UsedThisMatch { get; private set; }
+        public static void ResetMatchUsage() => UsedThisMatch = false;
         /// <summary>Network auto-test (NetAutoTest -netabilnew): the local player's car is driven by the race AI.</summary>
         public static bool TestAutopilot;
 
@@ -132,6 +135,7 @@ namespace FPS
             why = null;
             if (!caster || !caster.alive || caster.remote) { why = "Сейчас нельзя"; return false; }
             if (Active) { why = "Гонка уже идёт"; return false; }
+            if (MatchManager.Instance && UsedThisMatch) { why = "Гонка уже была в этом матче"; return false; }
             if (SkyArena.Active) { why = "Идёт небесный тир"; return false; }
             if (TimeRewind.Playing) { why = "Время мотается назад"; return false; }
             if (MatchManager.Instance && MatchManager.Instance.Ended) { why = "Матч окончен"; return false; }
@@ -196,6 +200,7 @@ namespace FPS
         void Begin(Combatant caster, int seed, List<Combatant> list, bool isAuthority)
         {
             if (active) return;
+            if (MatchManager.Instance) UsedThisMatch = true;
             TopDownMode.StopImmediate();
             PinheadMode.Stop();
             active = true;

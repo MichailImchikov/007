@@ -25,6 +25,7 @@ namespace FPS
         bool open, visualOnly, collapsed;
 
         Transform orb, domeSphere, ringA, ringB, ringC, clockMinute, clockHour, crystalOrbit;
+        readonly Transform[] crystals = new Transform[4];
         Material domeInstanceMat, holoMat;
         ParticleSystem dustParticles;
         Light glow;
@@ -205,20 +206,26 @@ namespace FPS
             clockMinute = MakeClockHand("ClockMinute", radius * 0.68f, 0.09f, new Color(1f, 0.86f, 0.35f, 0.92f));
             clockHour = MakeClockHand("ClockHour", radius * 0.44f, 0.13f, new Color(0.32f, 0.95f, 1f, 0.95f));
 
+            // Glowing central clockwork hub
+            AbilityProps.Part(PrimitiveType.Cylinder, transform, Vector3.up * 0.08f, new Vector3(0.55f, 0.04f, 0.55f), holoMat, null, false);
+
             // 3 tilted counter-rotating astrolabe rings inside dome
             ringA = MakeRing("AstrolabeA", Vector3.up * (radius * 0.38f), new Vector3(24f, 0f, -18f), radius * 0.64f, 0.09f, new Color(1f, 0.84f, 0.34f, 0.95f));
             ringB = MakeRing("AstrolabeB", Vector3.up * (radius * 0.38f), new Vector3(-28f, 45f, 22f), radius * 0.50f, 0.07f, new Color(0.35f, 0.95f, 1f, 0.9f));
             ringC = MakeRing("AstrolabeC", Vector3.up * (radius * 0.38f), new Vector3(62f, 15f, -30f), radius * 0.36f, 0.06f, new Color(1f, 0.9f, 0.55f, 0.88f));
 
-            // 4 orbiting chrono crystals around dome equator
+            // 4 orbiting diamond chrono-crystals around dome equator
             crystalOrbit = AbilityProps.Root("CrystalOrbit", transform);
             crystalOrbit.localPosition = Vector3.up * 1.45f;
+            var goldCoreMat = AbilityProps.Mat(new Color(1f, 0.84f, 0.32f), 1.8f, 0.85f);
             for (int i = 0; i < 4; i++)
             {
                 float a = i / 4f * Mathf.PI * 2f;
-                AbilityProps.Part(PrimitiveType.Cube, crystalOrbit,
-                    new Vector3(Mathf.Cos(a) * radius * 0.88f, 0f, Mathf.Sin(a) * radius * 0.88f),
-                    Vector3.one * 0.24f, holoMat, new Vector3(45f, a * Mathf.Rad2Deg, 45f), false);
+                var cRoot = AbilityProps.Root("ChronoCrystal_" + i, crystalOrbit);
+                cRoot.localPosition = new Vector3(Mathf.Cos(a) * radius * 0.88f, 0f, Mathf.Sin(a) * radius * 0.88f);
+                AbilityProps.Part(PrimitiveType.Cube, cRoot, Vector3.zero, new Vector3(0.18f, 0.42f, 0.18f), holoMat, new Vector3(45f, a * Mathf.Rad2Deg, 45f), false);
+                AbilityProps.Part(PrimitiveType.Cube, cRoot, Vector3.zero, new Vector3(0.10f, 0.24f, 0.10f), goldCoreMat, new Vector3(-45f, a * Mathf.Rad2Deg + 45f, 45f), false);
+                crystals[i] = cRoot;
             }
 
             BuildDustParticles();
@@ -337,7 +344,18 @@ namespace FPS
             if (ringC) ringC.Rotate(Vector3.up, 52f * dt, Space.Self);
             if (clockMinute) clockMinute.Rotate(Vector3.up, 38f * dt, Space.Self);
             if (clockHour) clockHour.Rotate(Vector3.up, 11f * dt, Space.Self);
-            if (crystalOrbit) crystalOrbit.Rotate(Vector3.up, -18f * dt, Space.Self);
+            if (crystalOrbit)
+            {
+                crystalOrbit.Rotate(Vector3.up, -18f * dt, Space.Self);
+                for (int i = 0; i < crystals.Length; i++)
+                {
+                    if (!crystals[i]) continue;
+                    var lp = crystals[i].localPosition;
+                    lp.y = Mathf.Sin(Time.time * 3.2f + i * 1.57f) * 0.28f;
+                    crystals[i].localPosition = lp;
+                    crystals[i].Rotate(Vector3.up, 110f * dt, Space.Self);
+                }
+            }
             if (glow) glow.intensity = (4.2f + Mathf.Sin(Time.time * 4f) * 0.6f) * fade;
 
             UpdateCasterHeal(dt);

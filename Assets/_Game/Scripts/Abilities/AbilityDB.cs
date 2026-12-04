@@ -167,7 +167,7 @@ namespace FPS
             [AbilityType.Brawl] = new AbilityInfo
             {
                 name = "Файтинг", glyph = "VS", color = new Color(1f, 0.75f, 0.15f), cooldown = 30f, radius = 18f, weight = 0.6f,
-                desc = "Вы и ближайший враг (до 18 м) — на арене файтинга, камера сбоку. A/D — ходить (дважды — рывок), W — прыжок, S — присесть, ЛКМ — удар, Q/E — пинок, ПКМ — блок, Пробел — супер-удар. До двух побед, проигравший погибает."
+                desc = "Вы и ближайший враг (до 18 м) — на арене файтинга, камера сбоку. A/D — ходить (дважды — рывок), W — прыжок, S — присесть, ЛКМ — удар, Q/E — пинок, ПКМ — блок, Пробел — супер-удар. Один раунд, проигравший погибает."
             },
             [AbilityType.CarRace] = new AbilityInfo
             {
@@ -231,8 +231,8 @@ namespace FPS
             },
             [AbilityType.PortalGun] = new AbilityInfo
             {
-                name = "Порталы", glyph = "OO", color = new Color(0.18f, 0.72f, 1f), cooldown = 16f, duration = 14f, weight = 0.9f,
-                desc = "14 сек. ставите синий (ЛКМ) и оранжевый (ПКМ) сквозные порталы: видите сквозь них, пролетаете с сохранением импульса и стреляете через них!"
+                name = "Порталы", glyph = "OO", color = new Color(0.18f, 0.72f, 1f), cooldown = 16f, weight = 0.9f,
+                desc = "1-е нажатие [V] — синий портал, 2-е [V] — оранжевый (и перезарядка). Не мешает стрелять: видите сквозь порталы, пролетаете с сохранением импульса и стреляете через них!"
             },
         };
 
@@ -244,12 +244,18 @@ namespace FPS
         /// <summary>Weighted random ability for a pickup; trap returns a disguise of a real one.</summary>
         public static AbilityType RandomSpawn(out AbilityType shown)
         {
+            bool skipCarRace = MatchManager.Instance && CarRace.UsedThisMatch;
             float total = 0f;
-            foreach (var kv in map) total += kv.Value.weight;
+            foreach (var kv in map)
+            {
+                if (skipCarRace && kv.Key == AbilityType.CarRace) continue;
+                total += kv.Value.weight;
+            }
             float r = Random.value * total;
             AbilityType pick = AbilityType.Grapple;
             foreach (var kv in map)
             {
+                if (skipCarRace && kv.Key == AbilityType.CarRace) continue;
                 r -= kv.Value.weight;
                 if (r <= 0f) { pick = kv.Key; break; }
             }
@@ -281,7 +287,8 @@ namespace FPS
             {
                 var k = kv.Key;
                 if (k == AbilityType.None || k == AbilityType.Roulette || k == AbilityType.ChickenTrap
-                    || k == AbilityType.FartSmoke || k == AbilityType.PortalBlink)
+                    || k == AbilityType.FartSmoke || k == AbilityType.PortalBlink
+                    || k == AbilityType.PortalGun || k == AbilityType.CarRace)
                     continue;
                 list.Add(k);
             }

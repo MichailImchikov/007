@@ -12,13 +12,15 @@ namespace FPS
     public class OrbitalBeamStrike : MonoBehaviour
     {
         Combatant caster;
-        float radius, beamDuration, timer, dmgT, shockT;
+        float radius, beamDuration, timer, dmgT, shockT, smokeT;
         bool visualOnly;
         int phase; // 0 = lock-on mandala, 1 = active beam, 2 = cooling crater aftermath
 
         Transform outerCircle, hexMandala, designator;
         Transform outerBeam, midBeam, innerBeam, groundQuad, skyAperture, helixA, helixB;
         readonly LineRenderer[] guideRays = new LineRenderer[3];
+        readonly Transform[] machRings = new Transform[3];
+        readonly float[] machT = new float[3];
         Material groundMat, skyMat, outerBeamMat, midBeamMat, innerBeamMat, holoMat;
         ParticleSystem sparkSystem, emberBurstSystem;
         Light glow;
@@ -85,9 +87,9 @@ namespace FPS
                 : groundMat;
             if (groundShader && skyMat != groundMat)
             {
-                skyMat.SetColor("_CoreColor", new Color(5.5f, 4.8f, 3.2f, 1f));
-                skyMat.SetColor("_RingColor", new Color(3.2f, 1.6f, 0.45f, 1f));
-                skyMat.SetColor("_EmberColor", new Color(2.6f, 0.4f, 1.2f, 1f));
+                skyMat.SetColor("_CoreColor", new Color(2.2f, 1.8f, 1.0f, 1f));
+                skyMat.SetColor("_RingColor", new Color(1.8f, 0.75f, 0.18f, 1f));
+                skyMat.SetColor("_EmberColor", new Color(1.4f, 0.2f, 0.55f, 1f));
                 skyMat.SetFloat("_Burn", 0.9f);
                 skyMat.SetFloat("_Charge", 1f);
             }
@@ -98,8 +100,8 @@ namespace FPS
                 : AbilityProps.Mat(new Color(1f, 0.72f, 0.18f), 2.4f, 0.6f);
             if (holoShader)
             {
-                holoMat.SetColor("_ColorA", new Color(3.2f, 1.55f, 0.25f, 1f));
-                holoMat.SetColor("_ColorB", new Color(2.8f, 0.35f, 0.95f, 1f));
+                holoMat.SetColor("_ColorA", new Color(2.1f, 1.15f, 0.22f, 1f));
+                holoMat.SetColor("_ColorB", new Color(1.9f, 0.28f, 0.7f, 1f));
                 holoMat.SetFloat("_ScanFreq", 8f);
             }
 
@@ -174,39 +176,54 @@ namespace FPS
             if (beamShader)
             {
                 outerBeamMat = new Material(beamShader) { name = "OrbitalCoronaMat" };
-                outerBeamMat.SetColor("_CoreColor", new Color(2.8f, 1.4f, 0.45f, 1f));
-                outerBeamMat.SetColor("_OuterColor", new Color(2.2f, 0.42f, 0.12f, 1f));
-                outerBeamMat.SetColor("_AccentColor", new Color(2.4f, 0.22f, 0.95f, 1f));
+                outerBeamMat.SetColor("_CoreColor", new Color(1.4f, 0.55f, 0.18f, 1f));
+                outerBeamMat.SetColor("_OuterColor", new Color(1.25f, 0.32f, 0.12f, 1f));
+                outerBeamMat.SetColor("_AccentColor", new Color(1.15f, 0.18f, 0.58f, 1f));
+                outerBeamMat.SetColor("_DarkColor", new Color(0.08f, 0.02f, 0.04f, 1f));
                 outerBeamMat.SetFloat("_ScrollSpeed", 7f);
-                outerBeamMat.SetFloat("_Intensity", 0.95f);
+                outerBeamMat.SetFloat("_Intensity", 0.72f);
+                outerBeamMat.SetFloat("_RimOnly", 1f);
 
                 midBeamMat = new Material(beamShader) { name = "OrbitalMidMat" };
+                midBeamMat.SetColor("_CoreColor", new Color(1.85f, 0.95f, 0.35f, 1f));
+                midBeamMat.SetColor("_OuterColor", new Color(1.55f, 0.45f, 0.08f, 1f));
+                midBeamMat.SetColor("_AccentColor", new Color(1.35f, 0.16f, 0.52f, 1f));
+                midBeamMat.SetColor("_DarkColor", new Color(0.12f, 0.02f, 0.04f, 1f));
                 midBeamMat.SetFloat("_ScrollSpeed", -11f);
-                midBeamMat.SetFloat("_Intensity", 1.55f);
+                midBeamMat.SetFloat("_Intensity", 0.95f);
+                midBeamMat.SetFloat("_RimOnly", 0f);
 
                 innerBeamMat = new Material(beamShader) { name = "OrbitalInnerMat" };
-                innerBeamMat.SetColor("_CoreColor", new Color(6f, 5.2f, 3.8f, 1f));
-                innerBeamMat.SetColor("_OuterColor", new Color(4.2f, 2.4f, 0.7f, 1f));
-                innerBeamMat.SetColor("_AccentColor", new Color(3.8f, 1.4f, 0.55f, 1f));
+                innerBeamMat.SetColor("_CoreColor", new Color(2.3f, 1.95f, 1.35f, 1f));
+                innerBeamMat.SetColor("_OuterColor", new Color(1.8f, 0.72f, 0.18f, 1f));
+                innerBeamMat.SetColor("_AccentColor", new Color(1.5f, 0.32f, 0.55f, 1f));
+                innerBeamMat.SetColor("_DarkColor", new Color(0.22f, 0.06f, 0.04f, 1f));
                 innerBeamMat.SetFloat("_ScrollSpeed", 16f);
-                innerBeamMat.SetFloat("_Intensity", 2.1f);
+                innerBeamMat.SetFloat("_Intensity", 1.05f);
+                innerBeamMat.SetFloat("_RimOnly", 0f);
             }
             else
             {
-                outerBeamMat = FX.MakeParticleMat("OrbitalFallback", Texture2D.whiteTexture, false, new Color(1f, 0.55f, 0.18f, 0.4f), true);
-                midBeamMat = FX.MakeParticleMat("OrbitalMidFallback", Texture2D.whiteTexture, false, new Color(1f, 0.75f, 0.22f, 0.65f), true);
-                innerBeamMat = FX.MakeParticleMat("OrbitalCoreFallback", Texture2D.whiteTexture, false, new Color(1f, 0.96f, 0.8f, 0.95f), true);
+                outerBeamMat = FX.MakeParticleMat("OrbitalFallback", Texture2D.whiteTexture, false, new Color(1f, 0.55f, 0.18f, 0.35f), true);
+                midBeamMat = FX.MakeParticleMat("OrbitalMidFallback", Texture2D.whiteTexture, false, new Color(1f, 0.75f, 0.22f, 0.55f), true);
+                innerBeamMat = FX.MakeParticleMat("OrbitalCoreFallback", Texture2D.whiteTexture, false, new Color(1f, 0.96f, 0.8f, 0.85f), true);
             }
 
             outerBeam = AbilityProps.Part(PrimitiveType.Cylinder, transform, Vector3.up * (BeamHeight * 0.5f),
-                new Vector3(radius * 2.1f, BeamHeight * 0.5f, radius * 2.1f), outerBeamMat, null, false);
+                new Vector3(radius * 1.52f, BeamHeight * 0.5f, radius * 1.52f), outerBeamMat, null, false);
             midBeam = AbilityProps.Part(PrimitiveType.Cylinder, transform, Vector3.up * (BeamHeight * 0.5f),
-                new Vector3(radius * 1.18f, BeamHeight * 0.5f, radius * 1.18f), midBeamMat, null, false);
+                new Vector3(radius * 0.88f, BeamHeight * 0.5f, radius * 0.88f), midBeamMat, null, false);
             innerBeam = AbilityProps.Part(PrimitiveType.Cylinder, transform, Vector3.up * (BeamHeight * 0.5f),
-                new Vector3(radius * 0.44f, BeamHeight * 0.5f, radius * 0.44f), innerBeamMat, null, false);
+                new Vector3(radius * 0.28f, BeamHeight * 0.5f, radius * 0.28f), innerBeamMat, null, false);
 
-            helixA = MakeHelixRibbon("HelixA", radius * 0.98f, 1f, 0.16f, new Color(1f, 0.88f, 0.35f, 0.9f), new Color(1f, 0.38f, 0.12f, 0.85f));
-            helixB = MakeHelixRibbon("HelixB", radius * 0.74f, -1.4f, 0.12f, new Color(1f, 0.32f, 0.85f, 0.85f), new Color(1f, 0.95f, 0.65f, 0.9f));
+            helixA = MakeHelixRibbon("HelixA", radius * 0.74f, 1f, 0.12f, new Color(1f, 0.82f, 0.32f, 0.8f), new Color(1f, 0.35f, 0.1f, 0.75f));
+            helixB = MakeHelixRibbon("HelixB", radius * 0.58f, -1.4f, 0.09f, new Color(0.95f, 0.28f, 0.75f, 0.75f), new Color(1f, 0.9f, 0.58f, 0.8f));
+
+            for (int i = 0; i < machRings.Length; i++)
+            {
+                machRings[i] = MakePolyRing("MachRing_" + i, 40, radius * 0.72f, 0.11f, new Color(1f, 0.78f, 0.32f, 0.78f));
+                machT[i] = i / (float)machRings.Length;
+            }
 
             BuildSparkSystem(true);
             BuildGroundEmberBurst();
@@ -214,11 +231,12 @@ namespace FPS
             if (groundMat && groundMat.HasProperty("_Burn")) groundMat.SetFloat("_Burn", 1f);
             if (groundQuad) groundQuad.localScale = Vector3.one * (radius * 2.95f);
 
-            glow.range = radius * 4f;
-            glow.intensity = 11.5f;
+            glow.color = new Color(1f, 0.52f, 0.14f);
+            glow.range = radius * 3.2f;
+            glow.intensity = 3.8f;
 
-            Shockwave.Spawn(transform.position + Vector3.up * 0.15f, radius * 1.65f, new Color(1f, 0.72f, 0.18f));
-            FX.Ensure().SparkBurst(transform.position + Vector3.up * 0.4f, Vector3.up, 42, 16f);
+            Shockwave.Spawn(transform.position + Vector3.up * 0.15f, radius * 1.65f, new Color(1f, 0.62f, 0.16f));
+            FX.Ensure().SparkBurst(transform.position + Vector3.up * 0.4f, Vector3.up, 34, 14f);
             ProcAudio.PlayAt(Sfx.Explosion, transform.position, 1f, 0.08f);
 
             var local = PlayerHealth.Local;
@@ -286,14 +304,14 @@ namespace FPS
 
             var main = sparkSystem.main;
             main.loop = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(erupting ? 0.85f : 0.65f, erupting ? 1.6f : 1.0f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(erupting ? 10f : 4f, erupting ? 22f : 8f);
-            main.startSize = new ParticleSystem.MinMaxCurve(erupting ? 0.14f : 0.09f, erupting ? 0.3f : 0.16f);
-            main.maxParticles = erupting ? 300 : 100;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(erupting ? 0.75f : 0.65f, erupting ? 1.4f : 1.0f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(erupting ? 11f : 4f, erupting ? 22f : 8f);
+            main.startSize = new ParticleSystem.MinMaxCurve(erupting ? 0.06f : 0.07f, erupting ? 0.13f : 0.14f);
+            main.maxParticles = erupting ? 200 : 90;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
 
             var em = sparkSystem.emission;
-            em.rateOverTime = erupting ? 140f : 48f;
+            em.rateOverTime = erupting ? 75f : 42f;
 
             var shape = sparkSystem.shape;
             shape.shapeType = ParticleSystemShapeType.Circle;
@@ -324,15 +342,15 @@ namespace FPS
 
             var main = emberBurstSystem.main;
             main.loop = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.95f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(6f, 15f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.18f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.85f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(6f, 14f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.11f);
             main.gravityModifier = 0.85f;
-            main.maxParticles = 180;
+            main.maxParticles = 140;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
 
             var em = emberBurstSystem.emission;
-            em.rateOverTime = 85f;
+            em.rateOverTime = 60f;
 
             var shape = emberBurstSystem.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
@@ -379,7 +397,7 @@ namespace FPS
                     lr.SetPosition(0, new Vector3(Mathf.Cos(a) * r, 0.15f, Mathf.Sin(a) * r));
                     lr.SetPosition(1, new Vector3(Mathf.Cos(a + 0.5f) * (r * 0.35f), 26f, Mathf.Sin(a + 0.5f) * (r * 0.35f)));
                 }
-                if (glow) glow.intensity = Mathf.Lerp(2.5f, 8f, t);
+                if (glow) glow.intensity = Mathf.Lerp(1.8f, 4.2f, t);
                 if (timer <= 0f) IgniteBeam();
                 return;
             }
@@ -388,19 +406,42 @@ namespace FPS
             {
                 float age = beamDuration - timer;
                 float punch = Mathf.SmoothStep(0.2f, 1f, Mathf.Clamp01(age / 0.14f));
-                float pulse = 1f + Mathf.Sin(Time.time * 26f) * 0.06f;
-                if (outerBeam) outerBeam.localScale = new Vector3(radius * 2.1f * punch * pulse, BeamHeight * 0.5f, radius * 2.1f * punch * pulse);
-                if (midBeam) midBeam.localScale = new Vector3(radius * 1.18f * punch * pulse, BeamHeight * 0.5f, radius * 1.18f * punch * pulse);
-                if (innerBeam) innerBeam.localScale = new Vector3(radius * 0.44f * punch * pulse, BeamHeight * 0.5f, radius * 0.44f * punch * pulse);
+                float pulse = 1f + Mathf.Sin(Time.time * 26f) * 0.05f;
+                if (outerBeam) outerBeam.localScale = new Vector3(radius * 1.52f * punch * pulse, BeamHeight * 0.5f, radius * 1.52f * punch * pulse);
+                if (midBeam) midBeam.localScale = new Vector3(radius * 0.88f * punch * pulse, BeamHeight * 0.5f, radius * 0.88f * punch * pulse);
+                if (innerBeam) innerBeam.localScale = new Vector3(radius * 0.28f * punch * pulse, BeamHeight * 0.5f, radius * 0.28f * punch * pulse);
                 if (helixA) helixA.Rotate(Vector3.up, 320f * dt, Space.Self);
                 if (helixB) helixB.Rotate(Vector3.up, -420f * dt, Space.Self);
-                if (glow) glow.intensity = 10.5f + Mathf.Sin(Time.time * 34f) * 2.4f;
+                if (glow) glow.intensity = 3.6f + Mathf.Sin(Time.time * 28f) * 0.55f;
+
+                for (int i = 0; i < machRings.Length; i++)
+                {
+                    var mr = machRings[i];
+                    if (!mr) continue;
+                    machT[i] += dt / 0.45f;
+                    if (machT[i] >= 1f) machT[i] -= 1f;
+                    float u = machT[i];
+                    float y = Mathf.Lerp(48f, 0.2f, u);
+                    float expand = u > 0.85f ? Mathf.Lerp(1f, 1.8f, (u - 0.85f) / 0.15f) : 1f;
+                    mr.localPosition = new Vector3(0f, y, 0f);
+                    mr.localScale = Vector3.one * (expand * punch);
+                }
+
+                smokeT -= dt;
+                if (smokeT <= 0f)
+                {
+                    smokeT = 0.22f;
+                    Vector2 rnd = Random.insideUnitCircle.normalized * (radius * 0.72f);
+                    FX.Ensure().Puff(transform.position + new Vector3(rnd.x, 0.3f, rnd.y), Vector3.up, 3, 1.25f,
+                        new Vector2(0.8f, 2.2f), new Vector2(0.8f, 1.6f), new Vector2(1.4f, 2.4f),
+                        new Color(0.12f, 0.09f, 0.08f, 0.52f), new Color(0.05f, 0.04f, 0.04f, 0.42f));
+                }
 
                 shockT -= dt;
                 if (shockT <= 0f)
                 {
                     shockT = 0.42f;
-                    Shockwave.Spawn(transform.position + Vector3.up * 0.12f, radius * 1.25f, new Color(1f, 0.65f, 0.18f));
+                    Shockwave.Spawn(transform.position + Vector3.up * 0.12f, radius * 1.25f, new Color(1f, 0.58f, 0.16f));
                 }
 
                 if (!visualOnly) UpdateDamage(dt);
@@ -413,7 +454,9 @@ namespace FPS
                     if (emberBurstSystem) emberBurstSystem.Stop();
                     if (helixA) Destroy(helixA.gameObject);
                     if (helixB) Destroy(helixB.gameObject);
-                    Shockwave.Spawn(transform.position + Vector3.up * 0.2f, radius * 1.35f, new Color(1f, 0.9f, 0.4f));
+                    for (int i = 0; i < machRings.Length; i++)
+                        if (machRings[i]) Destroy(machRings[i].gameObject);
+                    Shockwave.Spawn(transform.position + Vector3.up * 0.2f, radius * 1.35f, new Color(1f, 0.82f, 0.35f));
                 }
                 return;
             }
@@ -423,9 +466,9 @@ namespace FPS
             float beamPinch = Mathf.Clamp01((timer - (CoolingTime - 0.35f)) / 0.35f);
             float pinchScale = Mathf.Max(0.02f, beamPinch * beamPinch);
 
-            if (outerBeam) outerBeam.localScale = new Vector3(radius * 2.1f * pinchScale, BeamHeight * 0.5f, radius * 2.1f * pinchScale);
-            if (midBeam) midBeam.localScale = new Vector3(radius * 1.18f * pinchScale, BeamHeight * 0.5f, radius * 1.18f * pinchScale);
-            if (innerBeam) innerBeam.localScale = new Vector3(radius * 0.44f * pinchScale, BeamHeight * 0.5f, radius * 0.44f * pinchScale);
+            if (outerBeam) outerBeam.localScale = new Vector3(radius * 1.52f * pinchScale, BeamHeight * 0.5f, radius * 1.52f * pinchScale);
+            if (midBeam) midBeam.localScale = new Vector3(radius * 0.88f * pinchScale, BeamHeight * 0.5f, radius * 0.88f * pinchScale);
+            if (innerBeam) innerBeam.localScale = new Vector3(radius * 0.28f * pinchScale, BeamHeight * 0.5f, radius * 0.28f * pinchScale);
             if (beamPinch <= 0f)
             {
                 if (outerBeam) { Destroy(outerBeam.gameObject); outerBeam = null; }
@@ -439,7 +482,7 @@ namespace FPS
             if (skyMat && skyMat.HasProperty("_Fade")) skyMat.SetFloat("_Fade", coolFade);
             if (groundMat && groundMat.HasProperty("_Burn")) groundMat.SetFloat("_Burn", coolFade);
             if (groundMat && groundMat.HasProperty("_Fade")) groundMat.SetFloat("_Fade", coolFade);
-            if (glow) glow.intensity = 9.5f * coolFade * coolFade;
+            if (glow) glow.intensity = 3.6f * coolFade * coolFade;
 
             if (timer <= 0f) Destroy(gameObject);
         }

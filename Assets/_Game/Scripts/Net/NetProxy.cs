@@ -242,7 +242,7 @@ namespace FPS
                     plateVisible = !Physics.Raycast(cam.transform.position, to / d, out RaycastHit h, d - 0.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                                    || h.collider.transform.IsChildOf(transform);
                 }
-                want &= plateVisible;
+                want &= plateVisible && !TopDownMode.IsHiddenByVisionCone(combatant);
                 if (want)
                 {
                     plateT.position = top;

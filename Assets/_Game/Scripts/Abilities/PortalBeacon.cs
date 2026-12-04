@@ -16,7 +16,7 @@ namespace FPS
         bool landed, visualOnly;
         Action onDestroyed;
 
-        Transform crystal, pad, ringA, ringB;
+        Transform crystal, pad, ringA, ringB, helix;
         Material holoMat;
         Light glow;
         SphereCollider hitCol;
@@ -81,6 +81,29 @@ namespace FPS
             slr.endColor = new Color(goldColor.r, goldColor.g, goldColor.b, 0f);
             slr.shadowCastingMode = ShadowCastingMode.Off;
             slr.receiveShadows = false;
+
+            // Spiraling emerald-gold energy helix around the light spire
+            var hgo = new GameObject("SpireHelix");
+            hgo.transform.SetParent(pad, false);
+            var hlr = hgo.AddComponent<LineRenderer>();
+            hlr.sharedMaterial = lineMat;
+            hlr.useWorldSpace = false;
+            const int HSegs = 36;
+            hlr.positionCount = HSegs;
+            for (int i = 0; i < HSegs; i++)
+            {
+                float t = i / (float)(HSegs - 1);
+                float ang = t * Mathf.PI * 5f;
+                float r = Mathf.Lerp(0.36f, 0.04f, t);
+                hlr.SetPosition(i, new Vector3(Mathf.Cos(ang) * r, 0.12f + t * 3.1f, Mathf.Sin(ang) * r));
+            }
+            hlr.startWidth = 0.05f;
+            hlr.endWidth = 0.012f;
+            hlr.startColor = new Color(goldColor.r, goldColor.g, goldColor.b, 0.85f);
+            hlr.endColor = new Color(c.r, c.g, c.b, 0f);
+            hlr.shadowCastingMode = ShadowCastingMode.Off;
+            hlr.receiveShadows = false;
+            helix = hgo.transform;
 
             crystal = AbilityProps.Root("Crystal", transform);
             crystal.localPosition = new Vector3(0f, 0.58f, 0f);
@@ -179,6 +202,7 @@ namespace FPS
             }
             if (ringA) ringA.Rotate(Vector3.up, 220f * dt, Space.Self);
             if (ringB) ringB.Rotate(Vector3.up, -260f * dt, Space.Self);
+            if (helix) helix.Rotate(Vector3.up, 180f * dt, Space.Self);
             if (pad) pad.localScale = Vector3.one * (landed ? 1f : 0.35f);
             if (glow) glow.intensity = 2.4f + Mathf.Sin(Time.time * 6f) * 0.65f;
         }
@@ -277,8 +301,10 @@ namespace FPS
     public class WarpBeamFX : MonoBehaviour
     {
         LineRenderer lr;
+        Vector3 ptA, ptB, rightAxis, upAxis;
         Color c0, c1;
-        float life = 0.48f, total = 0.48f;
+        float life = 0.52f, total = 0.52f;
+        const int Segs = 18;
         static Material mat;
 
         public static void Spawn(Vector3 a, Vector3 b, Color c0, Color c1)
@@ -286,18 +312,39 @@ namespace FPS
             if (!mat) mat = FX.MakeParticleMat("WarpBeamMat", Texture2D.whiteTexture, false, Color.white, true);
             var go = new GameObject("WarpTether");
             var wb = go.AddComponent<WarpBeamFX>();
+            wb.ptA = a;
+            wb.ptB = b;
             wb.c0 = c0;
             wb.c1 = c1;
+            Vector3 diff = b - a;
+            Vector3 fwd = diff.sqrMagnitude > 0.001f ? diff.normalized : Vector3.forward;
+            wb.rightAxis = Vector3.Cross(fwd, Mathf.Abs(fwd.y) > 0.9f ? Vector3.forward : Vector3.up).normalized;
+            wb.upAxis = Vector3.Cross(wb.rightAxis, fwd).normalized;
+
             wb.lr = go.AddComponent<LineRenderer>();
             wb.lr.sharedMaterial = mat;
             wb.lr.useWorldSpace = true;
-            wb.lr.positionCount = 2;
-            wb.lr.SetPosition(0, a);
-            wb.lr.SetPosition(1, b);
-            wb.lr.startWidth = 0.28f;
-            wb.lr.endWidth = 0.28f;
+            wb.lr.positionCount = Segs;
+            wb.lr.startWidth = 0.24f;
+            wb.lr.endWidth = 0.24f;
             wb.lr.shadowCastingMode = ShadowCastingMode.Off;
             wb.lr.receiveShadows = false;
+            wb.UpdateCurve(1f);
+        }
+
+        void UpdateCurve(float f)
+        {
+            float tNow = Time.time * 18f;
+            float amp = 0.34f * f;
+            for (int i = 0; i < Segs; i++)
+            {
+                float u = i / (float)(Segs - 1);
+                float env = Mathf.Sin(u * Mathf.PI);
+                float phase = u * Mathf.PI * 5f - tNow;
+                Vector3 p = Vector3.Lerp(ptA, ptB, u)
+                          + (rightAxis * Mathf.Cos(phase) + upAxis * Mathf.Sin(phase)) * (amp * env);
+                lr.SetPosition(i, p);
+            }
         }
 
         void Update()
@@ -305,7 +352,8 @@ namespace FPS
             life -= Time.deltaTime;
             if (life <= 0f) { Destroy(gameObject); return; }
             float f = Mathf.Clamp01(life / total);
-            lr.startWidth = lr.endWidth = 0.28f * f;
+            UpdateCurve(f);
+            lr.startWidth = lr.endWidth = 0.24f * f;
             lr.startColor = new Color(c0.r, c0.g, c0.b, f);
             lr.endColor = new Color(c1.r, c1.g, c1.b, f);
         }

@@ -3,8 +3,8 @@ Shader "FPS/PortalSurface"
     Properties
     {
         _PortalTex ("Portal View", 2D) = "black" {}
-        [HDR] _RimColor ("Rim Color", Color) = (0.15, 1.5, 3.8, 1)
-        [HDR] _CoreColor ("Unlinked Core Color", Color) = (0.05, 0.55, 1.4, 1)
+        [HDR] _RimColor ("Rim Color", Color) = (0.15, 1.35, 2.6, 1)
+        [HDR] _CoreColor ("Unlinked Core Color", Color) = (0.06, 0.55, 1.35, 1)
         _Linked ("Is Linked", Range(0, 1)) = 0.0
         _Open ("Open Amount", Range(0, 1)) = 1.0
     }
@@ -64,28 +64,45 @@ Shader "FPS/PortalSurface"
 
                 float ang = atan2(p.y, p.x);
                 float t = _Time.y;
-                float rimWobble = 0.035 * sin(ang * 7.0 - t * 6.5) + 0.02 * cos(ang * 13.0 + t * 9.0);
-                float rimStart = 0.77 + rimWobble;
 
-                float2 screenUV = i.screenPos.xy / max(0.0001, i.screenPos.w);
+                // Multi-frequency curling plasma flame border
+                float rimWobble = 0.030 * sin(ang * 7.0 - t * 6.5)
+                                + 0.018 * cos(ang * 13.0 + t * 9.5)
+                                + 0.010 * sin(ang * 21.0 - t * 13.0);
+                float rimStart = 0.78 + rimWobble;
+
+                // Subtle heat-shimmer distortion near the rim for the live portal camera view
+                float edgeWarp = smoothstep(0.55, rimStart, r) * 0.008;
+                float2 warpOff = float2(sin(ang * 9.0 + t * 8.0), cos(ang * 11.0 - t * 7.0)) * edgeWarp;
+                float2 screenUV = i.screenPos.xy / max(0.0001, i.screenPos.w) + warpOff;
                 half3 portalView = SAMPLE_TEXTURE2D(_PortalTex, sampler_PortalTex, screenUV).rgb;
 
-                float swirl = 0.5 + 0.5 * sin(ang * 4.0 - log(max(r, 0.05)) * 7.5 - t * 4.5);
-                float swirl2 = 0.5 + 0.5 * cos(ang * 6.0 + r * 10.0 - t * 3.2);
-                float vortexMask = saturate(0.35 + swirl * 0.5 + swirl2 * 0.35) * (1.0 - r * 0.45);
-                half3 unlinkedCol = _CoreColor.rgb * vortexMask + _RimColor.rgb * (pow(r, 2.2) * 0.45);
+                // Rich dark-centered swirling vortex when portal is not yet linked
+                float logR = log(max(r, 0.04));
+                float swirl1 = 0.5 + 0.5 * sin(ang * 4.0 - logR * 8.5 - t * 4.8);
+                float swirl2 = 0.5 + 0.5 * cos(ang * 7.0 + r * 12.0 - t * 3.6 + swirl1 * 1.5);
+                float arms = smoothstep(0.28, 0.88, saturate(swirl1 * 0.55 + swirl2 * 0.45));
+                float abyss = smoothstep(0.0, 0.42, r);
+                half3 darkVoid = _CoreColor.rgb * 0.06;
+                half3 unlinkedCol = lerp(darkVoid, _CoreColor.rgb * (0.65 + arms * 0.95) + _RimColor.rgb * (pow(r, 2.6) * 0.45), saturate(arms * 0.85 * abyss + pow(r, 2.2) * 0.65));
 
                 half3 interior = lerp(unlinkedCol, portalView, saturate(_Linked));
 
-                float innerEdge = smoothstep(rimStart - 0.08, rimStart + 0.03, r);
-                float hotRing = exp(-pow((r - (rimStart + 0.04)) / 0.055, 2.0));
-                float outerFeather = smoothstep(1.0, 0.90, r);
-                float plasmaWisps = 0.75 + 0.45 * sin(ang * 11.0 + t * 8.0 + r * 14.0);
+                // Crisp dark inner bezel right inside the glowing plasma rim for sharp readability
+                float bezelMask = exp(-pow((r - (rimStart - 0.035)) / 0.032, 2.0)) * saturate(_Linked);
+                interior = lerp(interior, _CoreColor.rgb * 0.08, bezelMask * 0.55);
 
-                half3 rimCol = _RimColor.rgb * (0.85 + 0.65 * plasmaWisps) + half3(1.6, 1.6, 1.6) * hotRing;
+                float innerEdge = smoothstep(rimStart - 0.055, rimStart + 0.025, r);
+                float hotRing = exp(-pow((r - (rimStart + 0.035)) / 0.042, 2.0));
+                float outerFeather = smoothstep(1.0, 0.89, r);
+                float plasmaTongues = 0.65 + 0.55 * sin(ang * 12.0 + t * 8.5 + r * 16.0) * cos(ang * 5.0 - t * 5.0);
+
+                half3 rimCol = _RimColor.rgb * (0.9 + 0.55 * plasmaTongues) + (_RimColor.rgb * 0.65 + half3(0.75, 0.75, 0.75)) * hotRing;
+                rimCol = rimCol / (1.0 + rimCol * 0.24); // preserve vivid blue/orange saturation under Bloom
+
                 half3 finalCol = lerp(interior, rimCol, innerEdge);
 
-                float alpha = saturate(outerFeather * _Open * lerp(0.92, 1.0, saturate(_Linked + innerEdge)));
+                float alpha = saturate(outerFeather * _Open * lerp(0.95, 1.0, saturate(_Linked + innerEdge)));
                 return half4(finalCol, alpha);
             }
             ENDHLSL

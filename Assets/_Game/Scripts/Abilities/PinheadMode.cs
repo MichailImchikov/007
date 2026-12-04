@@ -28,6 +28,7 @@ namespace FPS
         Image fillImg;
 
         readonly List<LineRenderer> haloPool = new List<LineRenderer>();
+        readonly List<LineRenderer> tickPool = new List<LineRenderer>();
         static Material haloMat;
 
         static PinheadMode Ensure()
@@ -121,7 +122,7 @@ namespace FPS
             for (int i = 0; i < all.Count; i++)
             {
                 var c = all[i];
-                if (!c || !c.alive || c.isPlayer) continue;
+                if (!c || !c.alive || c.isPlayer || TopDownMode.IsHiddenByVisionCone(c)) continue;
                 var lr = GetHalo(idx++);
                 lr.enabled = true;
                 Vector3 center = c.Head;
@@ -140,9 +141,43 @@ namespace FPS
                 }
                 lr.startColor = Color.Lerp(col, gold, 0.35f + 0.35f * Mathf.Sin(Time.time * 7f));
                 lr.endColor = lr.startColor;
+
+                // 4 rotating tactical sniper lock-on crosshair ticks converging on the tiny head
+                for (int t = 0; t < 4; t++)
+                {
+                    var tlr = GetTick((idx - 1) * 4 + t);
+                    tlr.enabled = true;
+                    float ta = -spin * 1.3f + t * Mathf.PI * 0.5f;
+                    Vector3 dir = right * Mathf.Cos(ta) + up * Mathf.Sin(ta);
+                    tlr.SetPosition(0, center + dir * (pulse * 0.58f));
+                    tlr.SetPosition(1, center + dir * (pulse * 1.48f));
+                    tlr.startColor = gold;
+                    tlr.endColor = col;
+                }
             }
             for (int k = idx; k < haloPool.Count; k++)
                 if (haloPool[k]) haloPool[k].enabled = false;
+            for (int k = idx * 4; k < tickPool.Count; k++)
+                if (tickPool[k]) tickPool[k].enabled = false;
+        }
+
+        LineRenderer GetTick(int idx)
+        {
+            while (tickPool.Count <= idx)
+            {
+                var go = new GameObject("PinheadTick_" + tickPool.Count);
+                go.transform.SetParent(transform, false);
+                var lr = go.AddComponent<LineRenderer>();
+                lr.sharedMaterial = haloMat;
+                lr.useWorldSpace = true;
+                lr.positionCount = 2;
+                lr.startWidth = 0.022f;
+                lr.endWidth = 0.012f;
+                lr.shadowCastingMode = ShadowCastingMode.Off;
+                lr.receiveShadows = false;
+                tickPool.Add(lr);
+            }
+            return tickPool[idx];
         }
 
         LineRenderer GetHalo(int idx)
@@ -167,6 +202,8 @@ namespace FPS
         {
             for (int i = 0; i < haloPool.Count; i++)
                 if (haloPool[i]) haloPool[i].enabled = false;
+            for (int i = 0; i < tickPool.Count; i++)
+                if (tickPool[i]) tickPool[i].enabled = false;
         }
 
         void ClearHalos()
@@ -174,6 +211,9 @@ namespace FPS
             for (int i = 0; i < haloPool.Count; i++)
                 if (haloPool[i]) Destroy(haloPool[i].gameObject);
             haloPool.Clear();
+            for (int i = 0; i < tickPool.Count; i++)
+                if (tickPool[i]) Destroy(tickPool[i].gameObject);
+            tickPool.Clear();
         }
 
         void Update()

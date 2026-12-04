@@ -11,7 +11,7 @@ namespace FPS
     /// while WASD moves screen-relatively.
     /// </summary>
     [DefaultExecutionOrder(270)]
-    public class TopDownMode : MonoBehaviour
+    public partial class TopDownMode : MonoBehaviour
     {
         public static TopDownMode Instance { get; private set; }
 
@@ -220,9 +220,15 @@ namespace FPS
             phase = Phase.Off;
             blend = 0f;
             RestoreCameraAndBody();
+            RestoreAllHiddenEnemies();
+            HideTargetBrackets();
+            if (coneGo) coneGo.SetActive(false);
+            if (fogGo) fogGo.SetActive(false);
             if (uiGroup) uiGroup.alpha = 0f;
             if (laserLine) laserLine.enabled = false;
             if (feetRing) feetRing.enabled = false;
+            if (aimArc) aimArc.enabled = false;
+            if (impactDot) impactDot.gameObject.SetActive(false);
         }
 
         void RestoreCameraAndBody()
@@ -328,6 +334,7 @@ namespace FPS
             cam.fieldOfView = Mathf.Lerp(GameSettings.Fov, topFov, u) + arcSwell;
 
             UpdateWorldLines(playerPos, u);
+            UpdateVisionCone(playerPos, u);
         }
 
         void UpdateLocalBodyVisibility()
@@ -453,13 +460,15 @@ namespace FPS
             if (aimArc)
             {
                 float baseAng = currentCharYaw * Mathf.Deg2Rad;
+                float halfRad = VisionHalfAngle * Mathf.Deg2Rad;
                 for (int i = 0; i <= 12; i++)
                 {
-                    float offset = Mathf.Lerp(-0.62f, 0.62f, i / 12f);
+                    float offset = Mathf.Lerp(-halfRad, halfRad, i / 12f);
                     float a = baseAng + offset;
-                    aimArc.SetPosition(i, playerPos + new Vector3(Mathf.Sin(a) * 0.86f, 0.07f, Mathf.Cos(a) * 0.86f));
+                    aimArc.SetPosition(i, playerPos + new Vector3(Mathf.Sin(a) * 0.88f, 0.08f, Mathf.Cos(a) * 0.88f));
                 }
-                aimArc.startColor = aimArc.endColor = new Color(1f, 0.9f, 0.35f, 0.9f * alpha);
+                Color arcCol = spottedCount > 0 ? new Color(1f, 0.32f, 0.58f, 0.95f * alpha) : new Color(1f, 0.9f, 0.35f, 0.9f * alpha);
+                aimArc.startColor = aimArc.endColor = arcCol;
             }
         }
 
@@ -482,7 +491,8 @@ namespace FPS
             if (bannerTimer)
             {
                 bannerTimer.text = phase == Phase.Exiting ? "ВОЗВРАТ КАМЕРЫ..."
-                                 : $"МЫШЬ: ПРИЦЕЛ И ПОВОРОТ  •  {Mathf.Max(0f, left):0.0} с";
+                                 : spottedCount > 0 ? $"ЦЕЛИ В КОНУСЕ: {spottedCount}  •  {Mathf.Max(0f, left):0.0} с"
+                                 : $"КОНУС ОБЗОРА  •  {Mathf.Max(0f, left):0.0} с";
             }
             if (bannerFill) bannerFill.fillAmount = Fraction;
         }
@@ -597,6 +607,7 @@ namespace FPS
 
         void CleanupVisuals()
         {
+            CleanupVisionCone();
             RestoreCameraAndBody();
             if (uiCanvas) Destroy(uiCanvas.gameObject);
             uiCanvas = null;

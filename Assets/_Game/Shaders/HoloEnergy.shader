@@ -2,8 +2,8 @@ Shader "FPS/HoloEnergy"
 {
     Properties
     {
-        [HDR] _ColorA ("Primary Color", Color) = (0.25, 2.2, 3.0, 1)
-        [HDR] _ColorB ("Secondary Color", Color) = (2.6, 0.35, 2.2, 1)
+        [HDR] _ColorA ("Primary Color", Color) = (0.25, 1.85, 2.45, 1)
+        [HDR] _ColorB ("Secondary Color", Color) = (2.15, 0.35, 1.85, 1)
         _FresnelPow  ("Fresnel Power", Float) = 1.8
         _ScanFreq    ("Scanline Freq", Float) = 24.0
         _ScrollSpeed ("Scroll Speed", Float) = 5.0
@@ -16,7 +16,7 @@ Shader "FPS/HoloEnergy"
         {
             Name "HoloEnergy"
             Tags { "LightMode" = "UniversalForward" }
-            Blend SrcAlpha One
+            Blend SrcAlpha OneMinusSrcAlpha
             ZWrite Off
             Cull Off
 
@@ -62,14 +62,26 @@ Shader "FPS/HoloEnergy"
                 float3 V = normalize(_WorldSpaceCameraPos - i.positionWS);
                 float ndotv = abs(dot(N, V));
 
+                float t = _Time.y;
                 float fresnel = pow(1.0 - ndotv, _FresnelPow);
-                float irid = 0.5 + 0.5 * sin((1.0 - ndotv) * 6.0 + _Time.y * 3.0 + i.positionWS.y * 3.0);
-                float scan = 0.65 + 0.35 * sin(i.positionWS.y * _ScanFreq - _Time.y * _ScrollSpeed);
+                float irid = 0.5 + 0.5 * sin((1.0 - ndotv) * 6.0 + t * 3.2 + i.positionWS.y * 3.0);
 
-                float3 col = lerp(_ColorA.rgb, _ColorB.rgb, irid);
-                float energy = (0.28 + 1.05 * fresnel) * scan * _Fade;
-                float alpha = saturate(energy * 0.9);
-                return half4(col * energy, alpha);
+                // Crisp scanlines + traveling bright energy sweep + subtle diagonal holographic lattice
+                float scan = 0.55 + 0.45 * sin(i.positionWS.y * _ScanFreq - t * _ScrollSpeed);
+                float sweep = pow(0.5 + 0.5 * sin(i.positionWS.y * (_ScanFreq * 0.14) - t * (_ScrollSpeed * 0.85)), 8.0);
+                float gridA = abs(frac((i.positionWS.x + i.positionWS.z) * 3.5 + i.positionWS.y * 2.0) - 0.5);
+                float gridB = abs(frac((i.positionWS.x - i.positionWS.z) * 3.5 - i.positionWS.y * 2.0) - 0.5);
+                float lattice = smoothstep(0.42, 0.49, max(gridA, gridB)) * 0.45;
+
+                float3 darkTint = lerp(_ColorA.rgb, _ColorB.rgb, irid) * 0.10;
+                float3 brightCol = lerp(_ColorA.rgb, _ColorB.rgb, irid);
+                float energy = (0.32 + 1.15 * fresnel + sweep * 0.75 + lattice) * scan;
+
+                float3 col = lerp(darkTint, brightCol * energy, saturate(0.35 + fresnel * 0.85 + sweep + lattice));
+                col = col / (1.0 + col * 0.25); // soft tone compression prevents white washout
+
+                float alpha = saturate((0.22 + fresnel * 0.72 + sweep * 0.32 + lattice * 0.25) * scan * _Fade);
+                return half4(col * _Fade, alpha);
             }
             ENDHLSL
         }

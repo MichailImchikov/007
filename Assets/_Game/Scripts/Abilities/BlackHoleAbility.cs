@@ -17,7 +17,7 @@ namespace FPS
         float flyDist, duration, radius, life, tickT, fxT, netT, crushT, ripT;
         bool open, visualOnly, collapsed;
 
-        Transform core, primaryDisk, secondaryDisk, lensHalo;
+        Transform core, flightDisk, primaryDisk, secondaryDisk, lensHalo, polarJets;
         ParticleSystem vortexParticles;
         Light glow;
 
@@ -71,13 +71,14 @@ namespace FPS
                 if (sh)
                 {
                     diskPrimaryMat = new Material(sh) { name = "BH_DiskPrimary" };
-                    diskPrimaryMat.SetColor("_InnerColor", new Color(3.4f, 2.25f, 0.95f, 1f));
-                    diskPrimaryMat.SetColor("_MidColor", new Color(1.9f, 0.45f, 0.95f, 1f));
-                    diskPrimaryMat.SetColor("_OuterColor", new Color(0.45f, 0.14f, 1.5f, 1f));
+                    diskPrimaryMat.SetColor("_InnerColor", new Color(2.35f, 1.5f, 0.45f, 1f));
+                    diskPrimaryMat.SetColor("_MidColor", new Color(1.55f, 0.32f, 0.78f, 1f));
+                    diskPrimaryMat.SetColor("_OuterColor", new Color(0.42f, 0.12f, 1.18f, 1f));
+                    diskPrimaryMat.SetColor("_DarkColor", new Color(0.04f, 0.01f, 0.06f, 1f));
                     diskPrimaryMat.SetFloat("_InnerR", 0.22f);
-                    diskPrimaryMat.SetFloat("_SwirlSpeed", 4.2f);
+                    diskPrimaryMat.SetFloat("_SwirlSpeed", 4.4f);
                     diskPrimaryMat.SetFloat("_ArmCount", 3f);
-                    diskPrimaryMat.SetFloat("_Intensity", 1.55f);
+                    diskPrimaryMat.SetFloat("_Intensity", 1.18f);
                 }
                 else diskPrimaryMat = FX.MakeParticleMat("BH_DiskFallback", FX.SoftCircle(64, 1.4f), true, new Color(0.75f, 0.3f, 1f), true);
             }
@@ -87,13 +88,14 @@ namespace FPS
                 if (sh)
                 {
                     diskSecondaryMat = new Material(sh) { name = "BH_DiskSecondary" };
-                    diskSecondaryMat.SetColor("_InnerColor", new Color(2.8f, 1.55f, 0.55f, 1f));
-                    diskSecondaryMat.SetColor("_MidColor", new Color(1.4f, 0.35f, 1.25f, 1f));
-                    diskSecondaryMat.SetColor("_OuterColor", new Color(0.35f, 0.1f, 1.1f, 1f));
+                    diskSecondaryMat.SetColor("_InnerColor", new Color(2.0f, 1.15f, 0.38f, 1f));
+                    diskSecondaryMat.SetColor("_MidColor", new Color(1.15f, 0.26f, 0.95f, 1f));
+                    diskSecondaryMat.SetColor("_OuterColor", new Color(0.32f, 0.09f, 0.92f, 1f));
+                    diskSecondaryMat.SetColor("_DarkColor", new Color(0.03f, 0.01f, 0.05f, 1f));
                     diskSecondaryMat.SetFloat("_InnerR", 0.26f);
-                    diskSecondaryMat.SetFloat("_SwirlSpeed", -3.1f);
+                    diskSecondaryMat.SetFloat("_SwirlSpeed", -3.2f);
                     diskSecondaryMat.SetFloat("_ArmCount", 4f);
-                    diskSecondaryMat.SetFloat("_Intensity", 1.1f);
+                    diskSecondaryMat.SetFloat("_Intensity", 0.92f);
                 }
                 else diskSecondaryMat = diskPrimaryMat;
             }
@@ -103,13 +105,14 @@ namespace FPS
                 if (sh)
                 {
                     haloMat = new Material(sh) { name = "BH_EinsteinHalo" };
-                    haloMat.SetColor("_InnerColor", new Color(3.6f, 2.5f, 1.2f, 1f));
-                    haloMat.SetColor("_MidColor", new Color(1.4f, 0.55f, 1.6f, 1f));
-                    haloMat.SetColor("_OuterColor", new Color(0.4f, 0.15f, 1.2f, 1f));
+                    haloMat.SetColor("_InnerColor", new Color(2.4f, 1.6f, 0.65f, 1f));
+                    haloMat.SetColor("_MidColor", new Color(1.1f, 0.36f, 1.25f, 1f));
+                    haloMat.SetColor("_OuterColor", new Color(0.32f, 0.1f, 0.95f, 1f));
+                    haloMat.SetColor("_DarkColor", new Color(0.02f, 0.01f, 0.04f, 1f));
                     haloMat.SetFloat("_InnerR", 0.34f);
                     haloMat.SetFloat("_SwirlSpeed", 2.4f);
                     haloMat.SetFloat("_ArmCount", 2f);
-                    haloMat.SetFloat("_Intensity", 1.25f);
+                    haloMat.SetFloat("_Intensity", 0.95f);
                 }
                 else haloMat = diskPrimaryMat;
             }
@@ -121,6 +124,7 @@ namespace FPS
         {
             EnsureMaterials();
             core = AbilityProps.Part(PrimitiveType.Sphere, transform, Vector3.zero, Vector3.one * 0.42f, coreMat, null, false);
+            flightDisk = MakeDiskQuad("FlightDisk", new Vector3(22f, 0f, -15f), 1.35f, diskPrimaryMat);
 
             var lgo = new GameObject("Glow");
             lgo.transform.SetParent(transform, false);
@@ -137,9 +141,11 @@ namespace FPS
             open = true;
             life = duration;
             transform.position = pos;
+            if (flightDisk) { Destroy(flightDisk.gameObject); flightDisk = null; }
 
-            primaryDisk = MakeDiskQuad("PrimaryDisk", new Vector3(18f, 0f, -14f), 5.6f, diskPrimaryMat);
-            secondaryDisk = MakeDiskQuad("SecondaryDisk", new Vector3(-16f, 35f, 14f), 4.3f, diskSecondaryMat);
+            primaryDisk = MakeDiskQuad("PrimaryDisk", new Vector3(18f, 0f, -14f), 6.2f, diskPrimaryMat);
+            secondaryDisk = MakeDiskQuad("SecondaryDisk", new Vector3(-16f, 35f, 14f), 4.6f, diskSecondaryMat);
+            BuildPolarJets();
 
             var haloGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
             haloGo.name = "EinsteinHalo";
@@ -177,6 +183,29 @@ namespace FPS
             r.shadowCastingMode = ShadowCastingMode.Off;
             r.receiveShadows = false;
             return pivot;
+        }
+
+        void BuildPolarJets()
+        {
+            polarJets = AbilityProps.Root("PolarJets", transform);
+            polarJets.localRotation = Quaternion.Euler(18f, 0f, -14f);
+            for (int dir = -1; dir <= 1; dir += 2)
+            {
+                var jgo = new GameObject(dir > 0 ? "PolarJetTop" : "PolarJetBot");
+                jgo.transform.SetParent(polarJets, false);
+                var lr = jgo.AddComponent<LineRenderer>();
+                lr.sharedMaterial = vortexParticleMat;
+                lr.useWorldSpace = false;
+                lr.positionCount = 2;
+                lr.SetPosition(0, Vector3.up * (dir * 0.55f));
+                lr.SetPosition(1, Vector3.up * (dir * 4.4f));
+                lr.startWidth = 0.24f;
+                lr.endWidth = 0.02f;
+                lr.startColor = new Color(1f, 0.78f, 0.38f, 0.72f);
+                lr.endColor = new Color(0.55f, 0.2f, 1f, 0f);
+                lr.shadowCastingMode = ShadowCastingMode.Off;
+                lr.receiveShadows = false;
+            }
         }
 
         void BuildVortexParticles()
@@ -291,6 +320,7 @@ namespace FPS
 
             transform.position = p + flyDir * step;
             flyDist += step;
+            if (flightDisk) flightDisk.Rotate(Vector3.up, 340f * dt, Space.Self);
             fxT -= dt;
             if (fxT <= 0f)
             {
@@ -304,21 +334,29 @@ namespace FPS
         void UpdateVisuals(float dt)
         {
             float age = duration - life;
-            float scale = Mathf.Clamp01(age / 0.22f) * Mathf.Clamp01(life / 0.28f);
-            float pulse = 1f + Mathf.Sin(Time.time * 10f) * 0.04f;
-            if (core) core.localScale = Vector3.one * (1.08f * scale * pulse);
+            float openIn = Mathf.SmoothStep(0.08f, 1f, Mathf.Clamp01(age / 0.22f));
+            // Implosion pinch in the final 0.25s before collapse
+            float closeOut = life < 0.25f ? Mathf.Pow(Mathf.Clamp01(life / 0.25f), 1.6f) : 1f;
+            float scale = openIn * closeOut;
+            float pulse = 1f + Mathf.Sin(Time.time * 10f) * 0.045f;
+            if (core) core.localScale = Vector3.one * (1.12f * scale * pulse);
             if (primaryDisk)
             {
-                primaryDisk.Rotate(Vector3.up, 75f * dt, Space.Self);
+                primaryDisk.Rotate(Vector3.up, 82f * dt, Space.Self);
                 primaryDisk.localScale = Vector3.one * scale;
             }
             if (secondaryDisk)
             {
-                secondaryDisk.Rotate(Vector3.up, -110f * dt, Space.Self);
+                secondaryDisk.Rotate(Vector3.up, -118f * dt, Space.Self);
                 secondaryDisk.localScale = Vector3.one * scale;
             }
-            if (lensHalo) lensHalo.localScale = Vector3.one * (3.35f * scale * (1f + Mathf.Sin(Time.time * 7f) * 0.03f));
-            if (glow) glow.intensity = (5.2f + Mathf.Sin(Time.time * 13f) * 0.9f) * scale;
+            if (polarJets)
+            {
+                polarJets.Rotate(Vector3.up, 65f * dt, Space.Self);
+                polarJets.localScale = new Vector3(scale, scale * (0.92f + Mathf.Sin(Time.time * 14f) * 0.12f), scale);
+            }
+            if (lensHalo) lensHalo.localScale = Vector3.one * (3.55f * scale * (1f + Mathf.Sin(Time.time * 7f) * 0.035f));
+            if (glow) glow.intensity = (4.8f + Mathf.Sin(Time.time * 13f) * 0.85f) * scale;
 
             fxT -= dt;
             if (fxT <= 0f)

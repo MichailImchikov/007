@@ -2,9 +2,9 @@ Shader "FPS/ChronoDome"
 {
     Properties
     {
-        [HDR] _EdgeColor ("Edge Glow", Color) = (0.4, 2.05, 2.75, 1)
-        [HDR] _HexColor  ("Hex Grid Color", Color) = (2.5, 1.85, 0.6, 1)
-        _BaseColor ("Interior Tint", Color) = (0.04, 0.15, 0.34, 0.13)
+        [HDR] _EdgeColor ("Edge Glow", Color) = (0.32, 1.75, 2.35, 1)
+        [HDR] _HexColor  ("Hex Grid Color", Color) = (2.15, 1.55, 0.45, 1)
+        _BaseColor ("Interior Tint", Color) = (0.03, 0.11, 0.26, 0.16)
         _HexScale  ("Hex Scale", Float) = 6.0
         _PulseSpeed("Pulse Speed", Float) = 2.4
         _Fade      ("Fade", Range(0, 1)) = 1.0
@@ -46,6 +46,7 @@ Shader "FPS/ChronoDome"
                 float3 positionWS : TEXCOORD0;
                 float3 normalWS   : TEXCOORD1;
                 float3 posOS      : TEXCOORD2;
+                float3 normalOS   : TEXCOORD3;
             };
 
             float HexDist(float2 p)
@@ -63,13 +64,24 @@ Shader "FPS/ChronoDome"
                 float2 b = (uv - h) - r * floor((uv - h) / r) - h;
                 float2 gv = dot(a, a) < dot(b, b) ? a : b;
                 float edgeDist = 0.5 - HexDist(gv);
-                return smoothstep(width, 0.01, edgeDist);
+                return smoothstep(width, 0.012, edgeDist);
+            }
+
+            float TriplanarHex(float3 p, float3 n, float scale, float width)
+            {
+                float3 w = pow(abs(n), 4.0);
+                w /= max(0.0001, w.x + w.y + w.z);
+                float hx = HexBorder(p.zy * scale, width);
+                float hy = HexBorder(p.xz * scale, width);
+                float hz = HexBorder(p.xy * scale, width);
+                return hx * w.x + hy * w.y + hz * w.z;
             }
 
             Varyings vert(Attributes v)
             {
                 Varyings o;
                 o.posOS = v.positionOS.xyz;
+                o.normalOS = v.normalOS;
                 o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
@@ -82,24 +94,29 @@ Shader "FPS/ChronoDome"
                 float3 V = normalize(_WorldSpaceCameraPos - i.positionWS);
                 float ndotv = abs(dot(N, V));
 
-                float fresnel = pow(1.0 - ndotv, 2.3);
+                float fresnel = pow(1.0 - ndotv, 2.4);
+                float3 nOS = normalize(i.normalOS);
+                float3 pOS = normalize(i.posOS);
 
-                float3 dir = normalize(i.posOS);
-                float u = (atan2(dir.z, dir.x) / 3.14159265 + 1.0) * _HexScale;
-                float v = (asin(clamp(dir.y, -0.999, 0.999)) / 1.57079633 + 1.0) * (_HexScale * 0.85);
-                float2 hexUV = float2(u, v);
+                // Pole-free triplanar geodesic hex lattice
+                float hexPrimary = TriplanarHex(pOS, nOS, _HexScale * 1.35, 0.068);
+                float hexSub = TriplanarHex(pOS, nOS, _HexScale * 2.7, 0.052) * 0.35;
 
-                float hexPrimary = HexBorder(hexUV, 0.072);
-                float hexSub = HexBorder(hexUV * 2.0, 0.055) * 0.42;
+                // Dual traveling temporal waves + crisp equatorial/base anchor ring
+                float t = _Time.y;
+                float scanDown = pow(0.5 + 0.5 * sin(i.positionWS.y * 2.2 - t * _PulseSpeed), 7.0);
+                float scanUp   = pow(0.5 + 0.5 * sin(i.positionWS.y * 1.4 + t * (_PulseSpeed * 0.65)), 9.0);
+                float baseRing = exp(-pow(pOS.y / 0.11, 2.0)) * 0.75;
+                float shimmer  = 0.78 + 0.22 * sin(t * 3.8 + pOS.y * 10.0 + pOS.x * 6.0);
 
-                float scan = pow(0.5 + 0.5 * sin(i.positionWS.y * 2.4 - _Time.y * _PulseSpeed), 5.0);
-                float shimmer = 0.72 + 0.28 * sin(_Time.y * 3.6 + dir.y * 9.0 + dir.x * 5.0);
-
+                float hexGlow = (hexPrimary + hexSub) * (0.45 + 1.15 * scanDown + 0.65 * fresnel + baseRing * 0.5) * shimmer;
                 float3 col = _BaseColor.rgb
-                           + _HexColor.rgb * (hexPrimary + hexSub) * (0.48 + 1.0 * scan + 0.55 * fresnel) * shimmer
-                           + _EdgeColor.rgb * (fresnel * 1.25 + scan * 0.42);
+                           + _HexColor.rgb * hexGlow
+                           + _EdgeColor.rgb * (fresnel * 1.3 + scanDown * 0.45 + scanUp * 0.35 + baseRing * 0.65);
 
-                float alpha = saturate((_BaseColor.a + (hexPrimary + hexSub * 0.7) * (0.34 + 0.45 * fresnel) + fresnel * 0.8 + scan * 0.18) * _Fade);
+                col = col / (1.0 + col * 0.22); // prevent URP Bloom washout
+
+                float alpha = saturate((_BaseColor.a + (hexPrimary + hexSub * 0.6) * (0.38 + 0.45 * fresnel) + fresnel * 0.78 + scanDown * 0.2 + baseRing * 0.32) * _Fade);
                 return half4(col * _Fade, alpha);
             }
             ENDHLSL

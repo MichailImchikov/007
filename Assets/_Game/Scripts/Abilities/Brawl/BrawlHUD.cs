@@ -15,9 +15,10 @@ namespace FPS
 
         struct Bar { public RectTransform fill, trail; public Image fillImg; public bool fromRight; }
 
+        const int WinPips = 1;
         readonly Bar[] hp = new Bar[2], meter = new Bar[2];
         readonly Text[] names = new Text[2], combos = new Text[2], superLbl = new Text[2];
-        readonly Image[,] pips = new Image[2, 2];
+        readonly Image[,] pips = new Image[2, WinPips];
         readonly float[] shownHp = { 1f, 1f }, trailHp = { 1f, 1f }, trailWait = new float[2];
         readonly int[] lastCombo = new int[2];
         readonly float[] comboPop = new float[2];
@@ -94,7 +95,7 @@ namespace FPS
                 var f = b.F[i];
                 string nm = f.Name + (f.IsLocalHuman ? "  (вы)" : "");
                 names[i] = Lbl(t, nm, 30, right ? TextAnchor.UpperRight : TextAnchor.UpperLeft, Color.white, anc, new Vector2(64f * sx, -92f), new Vector2(560f, 40f));
-                for (int k = 0; k < 2; k++)
+                for (int k = 0; k < WinPips; k++)
                 {
                     var pip = UIKit.Solid(t, "Pip", new Color(0f, 0f, 0f, 0.6f));
                     var rt = pip.rectTransform;
@@ -147,7 +148,7 @@ namespace FPS
                 meter[i].fillImg.color = full ? Color.Lerp(new Color(0.4f, 0.9f, 1f), Color.white, pulse) : new Color(0.3f, 0.65f, 1f);
                 superLbl[i].text = full ? (f.IsLocalHuman ? "СУПЕР ГОТОВ — ПРОБЕЛ" : "СУПЕР ГОТОВ") : "СУПЕР";
                 superLbl[i].color = full ? Color.Lerp(new Color(0.5f, 0.9f, 1f), Color.white, pulse) : new Color(0.5f, 0.75f, 1f, 0.6f);
-                for (int k = 0; k < 2; k++) pips[i, k].color = f.wins > k ? Gold : new Color(0f, 0f, 0f, 0.6f);
+                for (int k = 0; k < WinPips; k++) pips[i, k].color = f.wins > k ? Gold : new Color(0f, 0f, 0f, 0.6f);
 
                 // combo counter on the side of the one landing it
                 var d = b.F[1 - i];
@@ -172,9 +173,8 @@ namespace FPS
             {
                 case 0:
                 {
-                    bool final = b.Round >= 5 || (b.F[0].wins == 1 && b.F[1].wins == 1);
-                    bt = pt < 1.25f ? (final ? "ФИНАЛЬНЫЙ РАУНД" : "РАУНД " + b.Round) : "БОЙ!";
-                    if (pt < 1.25f && b.Round == 1) st = $"{b.F[0].Name}  против  {b.F[1].Name}";
+                    bt = pt < 1.25f ? "РАУНД 1" : "БОЙ!";
+                    if (pt < 1.25f) st = $"{b.F[0].Name}  против  {b.F[1].Name}";
                     break;
                 }
                 case 1:

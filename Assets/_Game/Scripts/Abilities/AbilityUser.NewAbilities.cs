@@ -23,8 +23,8 @@ namespace FPS
         public float RouletteFreezeElapsed => Mathf.Max(0f, RouletteFreezeDur - rouletteFreezeT);
         public AbilityType RouletteRolled => rouletteRolled;
         public float RoulettePendingCooldown => roulettePendingCd;
-        public bool PortalGunActive => portalGunT > 0f;
-        public float PortalGunFraction => portalGunDur > 0f ? Mathf.Clamp01(portalGunT / portalGunDur) : 0f;
+        public bool PortalGunPending => portalGunSecondPending;
+        public bool PortalGunActive => portalGunSecondPending;
         public bool BluePortalPlaced { get; private set; }
         public bool OrangePortalPlaced { get; private set; }
 
@@ -42,7 +42,7 @@ namespace FPS
         float rouletteFreezeT, roulettePendingCd;
         AbilityType rouletteRolled;
 
-        float portalGunT, portalGunDur = 14f;
+        bool portalGunSecondPending;
 
         // ------------------------------------------------------------------ execute
 
@@ -558,50 +558,45 @@ namespace FPS
 
         // ------------------------------------------------------------------ PortalGun
 
-        bool StartPortalGun(AbilityInfo info)
+        public bool ExecutePortalGun(AbilityInfo info, out bool startCooldown)
         {
-            portalGunT = portalGunDur = Mathf.Max(4f, info.duration);
             if (isPlayer)
             {
-                Say(info.name, "ЛКМ — синий портал, ПКМ — оранжевый, [V] — убрать пушку", info.color);
-                ProcAudio.Play(Sfx.Equip, 0.7f, 0.1f);
-            }
-            else
-            {
-                // Bot immediately shoots two tactical portals: one near self, one near target
-                Vector3 dir = Facing;
-                FirePortalOrb(false, AimOrigin, (dir + Vector3.down * 0.15f).normalized);
-                if (bot && bot.Target)
+                if (!portalGunSecondPending)
                 {
-                    Vector3 toTgt = (bot.Target.Chest - AimOrigin).normalized;
-                    FirePortalOrb(true, AimOrigin, toTgt);
+                    FirePortalOrb(false, Cam.position + Cam.forward * 0.55f, Cam.forward);
+                    portalGunSecondPending = true;
+                    OrangePortalPlaced = false;
+                    Say(info.name, "Синий портал! Нажмите [V] ещё раз для оранжевого", PortalSurface.ColorOf(false));
+                    startCooldown = false;
+                    return true;
                 }
-                portalGunT = 0f;
+
+                FirePortalOrb(true, Cam.position + Cam.forward * 0.55f, Cam.forward);
+                portalGunSecondPending = false;
+                Say(info.name, "Оранжевый портал! Порталы связаны", PortalSurface.ColorOf(true));
+                startCooldown = true;
+                return true;
             }
+
+            // Bot shoots two tactical portals and goes on cooldown
+            Vector3 dir = Facing;
+            FirePortalOrb(false, AimOrigin, (dir + Vector3.down * 0.15f).normalized);
+            if (bot && bot.Target)
+            {
+                Vector3 toTgt = (bot.Target.Chest - AimOrigin).normalized;
+                FirePortalOrb(true, AimOrigin, toTgt);
+            }
+            portalGunSecondPending = false;
+            startCooldown = true;
             return true;
         }
 
-        void UpdatePortalGun(float dt)
-        {
-            if (portalGunT <= 0f) return;
-            portalGunT -= dt;
-            if (!self.alive || portalGunT <= 0f)
-            {
-                EndPortalGun();
-                return;
-            }
-            if (isPlayer && GameInput.Enabled && Mouse.current != null)
-            {
-                if (Mouse.current.leftButton.wasPressedThisFrame)
-                    FirePortalOrb(false, Cam.position + Cam.forward * 0.55f, Cam.forward);
-                else if (Mouse.current.rightButton.wasPressedThisFrame)
-                    FirePortalOrb(true, Cam.position + Cam.forward * 0.55f, Cam.forward);
-            }
-        }
+        bool StartPortalGun(AbilityInfo info) => ExecutePortalGun(info, out _);
 
         public void EndPortalGun()
         {
-            portalGunT = 0f;
+            portalGunSecondPending = false;
         }
 
         public void FirePortalOrb(bool isOrange, Vector3 origin, Vector3 dir)
@@ -646,7 +641,6 @@ namespace FPS
                     TryActivate();
             }
 
-            UpdatePortalGun(dt);
             UpdateThunderDash(dt);
             thunderFov = Anim.Damp(thunderFov, 0f, 8f, dt);
             thunderFlash = Mathf.MoveTowards(thunderFlash, 0f, dt * 3.5f);
@@ -661,7 +655,7 @@ namespace FPS
         void ResetNewAbilities()
         {
             ClearRouletteState();
-            portalGunT = 0f;
+            portalGunSecondPending = false;
             BluePortalPlaced = false;
             OrangePortalPlaced = false;
             if (portalBeacon)
