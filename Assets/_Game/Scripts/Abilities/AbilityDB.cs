@@ -9,7 +9,8 @@ namespace FPS
         Shrink, BigHeads, Screamer, Confuse, Launch, TicTacToe, Build, BSOD, Spin, SkyArena,
         Rewind, Sidearm, Lag, EmptyMag, ShadowClones, LaserEyes, Hyperspeed,
         // (appended: the byte value of every older ability stays the same on the wire)
-        PingPong, KnifeFight, Brawl, CarRace, BunnyHop, BombHead
+        PingPong, KnifeFight, Brawl, CarRace, BunnyHop, BombHead,
+        Pinhead, TopDown, BlackHole, PortalBlink, BounceZone, TimeDome, OrbitalBeam, ThunderDash, Roulette, PortalGun
     }
 
     public struct AbilityInfo
@@ -183,6 +184,56 @@ namespace FPS
                 name = "Камикадзе", glyph = "*!", color = new Color(1f, 0.35f, 0.1f), cooldown = 30f, duration = 8f, radius = 7f, weight = 0.6f,
                 desc = "Вместо головы — бомба с горящим фитилём. Вы с воплем несётесь вперёд (мышь — рулить) и взрываетесь от первого же касания стены или врага."
             },
+            [AbilityType.Pinhead] = new AbilityInfo
+            {
+                name = "Игольное ушко", glyph = "·", color = new Color(1f, 0.25f, 0.55f), cooldown = 32f, duration = 15f, weight = 0.65f,
+                desc = "15 сек. у всех игроков микроскопические головы, и урон проходит ТОЛЬКО в голову."
+            },
+            [AbilityType.TopDown] = new AbilityInfo
+            {
+                name = "Вид сверху", glyph = "2D", color = new Color(0.2f, 0.92f, 1f), cooldown = 32f, duration = 16f, weight = 0.65f,
+                desc = "16 сек. у всех вид сверху как в 2D-шутере: мышь крутит персонажа и целится, WASD — движение по экрану."
+            },
+            [AbilityType.BlackHole] = new AbilityInfo
+            {
+                name = "Чёрная дыра", glyph = "()", color = new Color(0.58f, 0.2f, 1f), cooldown = 24f, duration = 6.5f, radius = 9.5f, weight = 0.75f,
+                desc = "Запускает чёрную дыру: 6.5 сек. затягивает ближайших врагов и предметы в вихрь и сжимает их."
+            },
+            [AbilityType.PortalBlink] = new AbilityInfo
+            {
+                name = "Зеркальный маяк", glyph = "<>", color = new Color(0.18f, 0.95f, 0.65f), cooldown = 16f, duration = 18f, weight = 0.85f,
+                desc = "1-е нажатие [V] — бросить маяк (враги могут его сломать). 2-е [V] — мгновенный возврат, полная обойма и +30 HP."
+            },
+            [AbilityType.BounceZone] = new AbilityInfo
+            {
+                name = "Батутная сфера", glyph = "^o", color = new Color(1f, 0.72f, 0.15f), cooldown = 18f, duration = 10f, radius = 3.8f, weight = 0.85f,
+                desc = "Ставит упругую сферу на 10 сек.: вас и союзников подбрасывает в небо, а врагов и гранаты отбивает как в пинболе."
+            },
+            [AbilityType.TimeDome] = new AbilityInfo
+            {
+                name = "Хроно-купол", glyph = "()", color = new Color(0.22f, 0.78f, 1f), cooldown = 22f, duration = 8.5f, radius = 6.2f, weight = 0.85f,
+                desc = "Ставит купол времени на 8.5 сек.: враги, пули и предметы внутри замедляются в 4 раза, а вы ускоряетесь и лечитесь."
+            },
+            [AbilityType.OrbitalBeam] = new AbilityInfo
+            {
+                name = "Орбитальный луч", glyph = "||", color = new Color(1f, 0.62f, 0.14f), cooldown = 26f, duration = 3.6f, radius = 5.2f, weight = 0.75f,
+                desc = "Наводит орбитальный удар в точку прицела: через 1.1 сек. с неба бьёт столб плазмы, сжигающий врагов и укрытия."
+            },
+            [AbilityType.ThunderDash] = new AbilityInfo
+            {
+                name = "Грозовой рывок", glyph = ">!", color = new Color(0.28f, 0.9f, 1f), cooldown = 13f, radius = 3.8f, weight = 0.9f,
+                desc = "Мгновенный рывок молнией в любом направлении (даже вверх!). Бьёт током врагов по пути; убийство сбрасывает откат."
+            },
+            [AbilityType.Roulette] = new AbilityInfo
+            {
+                name = "Рулетка", glyph = "??", color = new Color(1f, 0.78f, 0.16f), cooldown = 15f, weight = 0.9f,
+                desc = "Крутит случайную способность: при нажатии [V] выпадает и срабатывает случайная способность, а откат равен её перезарядке."
+            },
+            [AbilityType.PortalGun] = new AbilityInfo
+            {
+                name = "Порталы", glyph = "OO", color = new Color(0.18f, 0.72f, 1f), cooldown = 16f, duration = 14f, weight = 0.9f,
+                desc = "14 сек. ставите синий (ЛКМ) и оранжевый (ПКМ) сквозные порталы: видите сквозь них, пролетаете с сохранением импульса и стреляете через них!"
+            },
         };
 
         public static AbilityInfo Get(AbilityType t) => map.TryGetValue(t, out var i) ? i : default;
@@ -214,16 +265,37 @@ namespace FPS
                 AbilityType.Swap, AbilityType.Shrink, AbilityType.BigHeads, AbilityType.Screamer,
                 AbilityType.Confuse, AbilityType.Launch, AbilityType.TicTacToe, AbilityType.Build, AbilityType.BSOD, AbilityType.Spin, AbilityType.SkyArena,
                 AbilityType.Rewind, AbilityType.Sidearm, AbilityType.Lag, AbilityType.EmptyMag, AbilityType.ShadowClones, AbilityType.LaserEyes, AbilityType.Hyperspeed,
-                AbilityType.PingPong, AbilityType.KnifeFight, AbilityType.Brawl, AbilityType.CarRace, AbilityType.BunnyHop, AbilityType.BombHead
+                AbilityType.PingPong, AbilityType.KnifeFight, AbilityType.Brawl, AbilityType.CarRace, AbilityType.BunnyHop, AbilityType.BombHead,
+                AbilityType.Pinhead, AbilityType.TopDown, AbilityType.BlackHole, AbilityType.PortalBlink, AbilityType.BounceZone,
+                AbilityType.TimeDome, AbilityType.OrbitalBeam, AbilityType.ThunderDash, AbilityType.Roulette, AbilityType.PortalGun
             };
             return real[Random.Range(0, real.Length)];
         }
 
+        public static readonly AbilityType[] RoulettePool = BuildRoulettePool();
+
+        static AbilityType[] BuildRoulettePool()
+        {
+            var list = new List<AbilityType>(map.Count);
+            foreach (var kv in map)
+            {
+                var k = kv.Key;
+                if (k == AbilityType.None || k == AbilityType.Roulette || k == AbilityType.ChickenTrap
+                    || k == AbilityType.FartSmoke || k == AbilityType.PortalBlink)
+                    continue;
+                list.Add(k);
+            }
+            return list.ToArray();
+        }
+
         /// <summary>Weapon names that are not bullets (cannot be parried).</summary>
         public static bool IsBullet(string weapon)
-            => !(weapon == "Граната" || weapon == "Нож" || weapon == "Меч" || weapon == "Ягодичная ракета" || weapon == "Рикошет" || weapon == "Лазерный взгляд" || weapon == "Газ" || weapon == TicTacToe.Weapon || weapon == PingPong.Weapon || weapon == Brawl.Weapon || weapon == BombHeadWeapon || string.IsNullOrEmpty(weapon));
+            => !(weapon == "Граната" || weapon == "Нож" || weapon == "Меч" || weapon == "Ягодичная ракета" || weapon == "Рикошет" || weapon == "Лазерный взгляд" || weapon == "Газ" || weapon == TicTacToe.Weapon || weapon == PingPong.Weapon || weapon == Brawl.Weapon || weapon == BombHeadWeapon || weapon == BlackHoleWeapon || weapon == OrbitalBeamWeapon || weapon == ThunderDashWeapon || string.IsNullOrEmpty(weapon));
 
         /// <summary>Kill-feed weapon name of the kamikaze blast.</summary>
         public const string BombHeadWeapon = "Камикадзе";
+        public const string BlackHoleWeapon = "Чёрная дыра";
+        public const string OrbitalBeamWeapon = "Орбитальный луч";
+        public const string ThunderDashWeapon = "Грозовой рывок";
     }
 }

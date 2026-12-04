@@ -305,6 +305,138 @@ namespace FPS
                     for (int k = 0; k < 3; k++)
                         Part(PrimitiveType.Capsule, root, new Vector3(0.1f + k * 0.04f, -0.12f - k * 0.02f, 0f), new Vector3(0.025f, 0.035f, 0.025f), glow, new Vector3(0f, 0f, 70f + k * 25f));
                     break;
+                case AbilityType.Pinhead:
+                {
+                    // broad shoulders + microscopic glowing head framed by 4 crosshair ticks
+                    Part(PrimitiveType.Capsule, root, new Vector3(0f, -0.13f, 0f), new Vector3(0.18f, 0.11f, 0.14f), dark);
+                    Part(PrimitiveType.Sphere, root, new Vector3(0f, 0.08f, 0f), Vector3.one * 0.055f, glow);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float a = k * Mathf.PI * 0.5f;
+                        Part(PrimitiveType.Cube, root, new Vector3(Mathf.Cos(a) * 0.11f, 0.08f + Mathf.Sin(a) * 0.11f, 0f),
+                             new Vector3(k % 2 == 0 ? 0.07f : 0.018f, k % 2 == 0 ? 0.018f : 0.07f, 0.02f), glow);
+                    }
+                    break;
+                }
+                case AbilityType.TopDown:
+                {
+                    // top-down camera looking straight down at a 2D crosshair frame
+                    Part(PrimitiveType.Cube, root, new Vector3(0f, 0.13f, 0f), new Vector3(0.16f, 0.1f, 0.12f), dark);
+                    Part(PrimitiveType.Cylinder, root, new Vector3(0f, 0.05f, 0f), new Vector3(0.08f, 0.04f, 0.08f), glow);
+                    for (int k = -1; k <= 1; k += 2)
+                    {
+                        Part(PrimitiveType.Cube, root, new Vector3(k * 0.14f, -0.14f, 0f), new Vector3(0.02f, 0.02f, 0.3f), glow);
+                        Part(PrimitiveType.Cube, root, new Vector3(0f, -0.14f, k * 0.14f), new Vector3(0.3f, 0.02f, 0.02f), glow);
+                    }
+                    Part(PrimitiveType.Sphere, root, new Vector3(0f, -0.14f, 0f), Vector3.one * 0.06f, glow);
+                    break;
+                }
+                case AbilityType.BlackHole:
+                {
+                    var pitch = Mat(new Color(0.02f, 0.02f, 0.03f), 0f, 0.1f);
+                    var gold = Mat(new Color(1f, 0.72f, 0.2f), 2.6f, 0.6f);
+                    Part(PrimitiveType.Sphere, root, Vector3.zero, Vector3.one * 0.17f, pitch);
+                    var disk = Root("Disk", root);
+                    disk.localRotation = Quaternion.Euler(24f, 0f, -18f);
+                    for (int k = 0; k < 10; k++)
+                    {
+                        float a = k / 10f * Mathf.PI * 2f;
+                        Part(PrimitiveType.Cube, disk, new Vector3(Mathf.Cos(a) * 0.17f, 0f, Mathf.Sin(a) * 0.17f),
+                             new Vector3(0.07f, 0.015f, 0.04f), k % 2 == 0 ? gold : glow, new Vector3(0f, -a * Mathf.Rad2Deg, 0f));
+                    }
+                    break;
+                }
+                case AbilityType.PortalBlink:
+                {
+                    var gold = Mat(new Color(1f, 0.85f, 0.35f), 2f, 0.7f);
+                    Part(PrimitiveType.Cylinder, root, new Vector3(0f, -0.15f, 0f), new Vector3(0.28f, 0.016f, 0.28f), glow);
+                    Part(PrimitiveType.Cylinder, root, new Vector3(0f, -0.145f, 0f), new Vector3(0.18f, 0.018f, 0.18f), dark);
+                    Part(PrimitiveType.Cube, root, new Vector3(0f, 0.08f, 0f), Vector3.one * 0.14f, glow, new Vector3(45f, 45f, 0f));
+                    Part(PrimitiveType.Cube, root, new Vector3(0f, 0.08f, 0f), Vector3.one * 0.1f, gold, new Vector3(0f, 45f, 45f));
+                    break;
+                }
+                case AbilityType.BounceZone:
+                {
+                    var lime = Mat(new Color(0.65f, 1f, 0.25f), 2.2f, 0.7f);
+                    Part(PrimitiveType.Sphere, root, new Vector3(0f, 0.05f, 0f), Vector3.one * 0.16f, glow);
+                    for (int r = 0; r < 2; r++)
+                    {
+                        var ring = Root("Ring" + r, root);
+                        ring.localPosition = new Vector3(0f, 0.05f, 0f);
+                        ring.localRotation = Quaternion.Euler(r == 0 ? 35f : -35f, r * 45f, 0f);
+                        for (int k = 0; k < 8; k++)
+                        {
+                            float a = k / 8f * Mathf.PI * 2f;
+                            Part(PrimitiveType.Cube, ring, new Vector3(Mathf.Cos(a) * 0.16f, 0f, Mathf.Sin(a) * 0.16f),
+                                 new Vector3(0.055f, 0.018f, 0.025f), lime, new Vector3(0f, -a * Mathf.Rad2Deg, 0f));
+                        }
+                    }
+                    Part(PrimitiveType.Cylinder, root, new Vector3(0f, -0.15f, 0f), new Vector3(0.24f, 0.02f, 0.24f), dark);
+                    break;
+                }
+                case AbilityType.TimeDome:
+                {
+                    var gold = Mat(new Color(1f, 0.82f, 0.3f), 2.2f, 0.8f);
+                    Part(PrimitiveType.Sphere, root, Vector3.zero, Vector3.one * 0.24f, glow);
+                    for (int r = 0; r < 2; r++)
+                    {
+                        var ring = Root("ClockRing" + r, root);
+                        ring.localRotation = Quaternion.Euler(r == 0 ? 28f : -32f, r * 45f, 0f);
+                        for (int k = 0; k < 10; k++)
+                        {
+                            float a = k / 10f * Mathf.PI * 2f;
+                            Part(PrimitiveType.Cube, ring, new Vector3(Mathf.Cos(a) * 0.19f, 0f, Mathf.Sin(a) * 0.19f),
+                                 new Vector3(0.055f, 0.018f, 0.022f), gold, new Vector3(0f, -a * Mathf.Rad2Deg, 0f));
+                        }
+                    }
+                    break;
+                }
+                case AbilityType.OrbitalBeam:
+                {
+                    var solar = Mat(new Color(1f, 0.88f, 0.45f), 2.8f, 0.8f);
+                    Part(PrimitiveType.Cylinder, root, new Vector3(0f, 0.03f, 0f), new Vector3(0.085f, 0.22f, 0.085f), solar);
+                    Part(PrimitiveType.Cylinder, root, new Vector3(0f, 0.03f, 0f), new Vector3(0.15f, 0.2f, 0.15f), glow);
+                    Part(PrimitiveType.Cylinder, root, new Vector3(0f, -0.16f, 0f), new Vector3(0.32f, 0.016f, 0.32f), glow);
+                    break;
+                }
+                case AbilityType.ThunderDash:
+                {
+                    var bolt = Mat(new Color(0.8f, 0.98f, 1f), 2.8f, 0.9f);
+                    Part(PrimitiveType.Cube, root, new Vector3(-0.04f, 0.11f, 0f), new Vector3(0.065f, 0.2f, 0.065f), bolt, new Vector3(0f, 0f, -28f));
+                    Part(PrimitiveType.Cube, root, new Vector3(0.01f, 0.01f, 0f), new Vector3(0.18f, 0.055f, 0.065f), glow, new Vector3(0f, 0f, -8f));
+                    Part(PrimitiveType.Cube, root, new Vector3(0.05f, -0.11f, 0f), new Vector3(0.06f, 0.21f, 0.06f), bolt, new Vector3(0f, 0f, -28f));
+                    break;
+                }
+                case AbilityType.Roulette:
+                {
+                    var crimson = Mat(new Color(0.95f, 0.18f, 0.28f), 2.2f, 0.7f);
+                    var emerald = Mat(new Color(0.16f, 0.92f, 0.45f), 2.2f, 0.7f);
+                    var cyan = Mat(new Color(0.22f, 0.88f, 1f), 2.2f, 0.7f);
+                    var wheel = Root("RouletteWheel", root);
+                    wheel.localRotation = Quaternion.Euler(28f, 0f, -15f);
+                    Part(PrimitiveType.Cylinder, wheel, Vector3.zero, new Vector3(0.36f, 0.02f, 0.36f), dark);
+                    Part(PrimitiveType.Cylinder, wheel, new Vector3(0f, 0.02f, 0f), new Vector3(0.08f, 0.07f, 0.08f), glow);
+                    for (int k = 0; k < 8; k++)
+                    {
+                        float a = k / 8f * Mathf.PI * 2f;
+                        var m = k % 4 == 0 ? crimson : k % 4 == 1 ? glow : k % 4 == 2 ? emerald : cyan;
+                        Part(PrimitiveType.Cube, wheel, new Vector3(Mathf.Cos(a) * 0.125f, 0.022f, Mathf.Sin(a) * 0.125f),
+                             new Vector3(0.09f, 0.024f, 0.055f), m, new Vector3(0f, -a * Mathf.Rad2Deg, 0f));
+                    }
+                    Part(PrimitiveType.Cube, root, new Vector3(0f, 0.22f, 0f), new Vector3(0.055f, 0.09f, 0.055f), glow, new Vector3(0f, 0f, 45f));
+                    break;
+                }
+                case AbilityType.PortalGun:
+                {
+                    var blue = Mat(new Color(0.12f, 0.65f, 1f), 2.8f, 0.9f);
+                    var orange = Mat(new Color(1f, 0.48f, 0.08f), 2.8f, 0.9f);
+                    var center = Mat(new Color(0.05f, 0.08f, 0.12f), 0.2f, 0.9f);
+                    Part(PrimitiveType.Sphere, root, new Vector3(-0.11f, 0f, 0f), new Vector3(0.15f, 0.26f, 0.04f), blue, new Vector3(0f, 18f, 0f));
+                    Part(PrimitiveType.Sphere, root, new Vector3(-0.11f, 0f, 0f), new Vector3(0.1f, 0.18f, 0.05f), center, new Vector3(0f, 18f, 0f));
+                    Part(PrimitiveType.Sphere, root, new Vector3(0.11f, 0f, 0f), new Vector3(0.15f, 0.26f, 0.04f), orange, new Vector3(0f, -18f, 0f));
+                    Part(PrimitiveType.Sphere, root, new Vector3(0.11f, 0f, 0f), new Vector3(0.1f, 0.18f, 0.05f), center, new Vector3(0f, -18f, 0f));
+                    break;
+                }
                 default:
                     Part(PrimitiveType.Cube, root, Vector3.zero, Vector3.one * 0.25f, glow, new Vector3(45f, 0f, 45f));
                     break;

@@ -196,6 +196,8 @@ namespace FPS
         void Begin(Combatant caster, int seed, List<Combatant> list, bool isAuthority)
         {
             if (active) return;
+            TopDownMode.StopImmediate();
+            PinheadMode.Stop();
             active = true;
             authority = isAuthority;
             raceCaster = caster;

@@ -23,7 +23,7 @@ namespace FPS
         public int BuildLeft => buildLeft;
         /// <summary>Extra aim error in degrees for bots (confusion).</summary>
         public float AimPenalty => Confused ? 9f : 0f;
-        bool ExtraBlocksShooting => InTicTacToe || Lasering || bsodT > 0f || launched || building || screamT > 0f || BombHeaded || MiniGames.BlocksShooting(self);
+        bool ExtraBlocksShooting => InTicTacToe || Lasering || bsodT > 0f || launched || building || screamT > 0f || BombHeaded || PortalGunActive || MiniGames.BlocksShooting(self);
 
         const float ShrinkScale = 0.4f, BigHeadScale = 3.2f;
 
@@ -74,6 +74,10 @@ namespace FPS
         {
             c = Color.white;
             if (isPlayer && SkyArena.Active && !SkyArena.IsGunner(self)) { c = AbilityDB.Get(AbilityType.SkyArena).color; return SkyArena.Fraction; }
+            if (PortalGunActive) { c = AbilityDB.Get(AbilityType.PortalGun).color; return PortalGunFraction; }
+            if (PortalActive) { c = AbilityDB.Get(AbilityType.PortalBlink).color; return PortalFraction; }
+            if (isPlayer && TopDownMode.Active) { c = AbilityDB.Get(AbilityType.TopDown).color; return TopDownMode.Fraction; }
+            if (isPlayer && PinheadMode.Active) { c = AbilityDB.Get(AbilityType.Pinhead).color; return PinheadMode.Fraction; }
             if (building) { c = AbilityDB.Get(AbilityType.Build).color; return buildT / buildDur; }
             if (Shrunk) { c = AbilityDB.Get(AbilityType.Shrink).color; return shrinkT / shrinkDur; }
             if (Confused) { c = AbilityDB.Get(AbilityType.Confuse).color; return confuseT / confuseDur; }
@@ -143,8 +147,9 @@ namespace FPS
                     if (isPlayer) Say(info.name, "Вы — крестики, ваш ход первый", info.color);
                     return true;
                 }
+                default:
+                    return ExecuteNewAbility(t, info);
             }
-            return false;
         }
 
         /// <summary>Shared tail of the 1-on-1 minigames (ping-pong, fighting): message on failure, ring + hint on success.</summary>
@@ -461,11 +466,11 @@ namespace FPS
                 }
             }
             if (bigHeadT > 0f) bigHeadT -= dt;
-            float wantBody = Shrunk ? ShrinkScale : 1f, wantHead = BigHead ? BigHeadScale : 1f;
+            float wantBody = Shrunk ? ShrinkScale : 1f, wantHead = PinheadMode.Active ? PinheadMode.TinyHeadScale : BigHead ? BigHeadScale : 1f;
             if (!Mathf.Approximately(bodyScale, wantBody) || !Mathf.Approximately(headScale, wantHead))
             {
                 bodyScale = Mathf.MoveTowards(bodyScale, wantBody, dt * 2.5f);
-                headScale = Mathf.MoveTowards(headScale, wantHead, dt * 6f);
+                headScale = Mathf.MoveTowards(headScale, wantHead, dt * 7f);
                 ApplyBodyScale();
             }
 
@@ -486,6 +491,7 @@ namespace FPS
             UpdateHyper(dt);
             UpdateBunnyHop(dt);
             UpdateBombHead(dt);
+            UpdateNewAbilities(dt);
 
             UpdateBuild(dt);
         }
@@ -536,7 +542,7 @@ namespace FPS
         {
             if (shrinkT > 0f || shrinkApplied) { shrinkT = 0f; ApplyPlayerShrink(false); }
             bigHeadT = 0f;
-            bodyScale = 1f; headScale = 1f;
+            bodyScale = 1f; headScale = PinheadMode.Active ? PinheadMode.TinyHeadScale : 1f;
             ApplyBodyScale();
             screamT = 0f;
             confuseT = 0f;
@@ -550,6 +556,7 @@ namespace FPS
             EndHyper();
             EndBunnyHop();
             EndBombHead();
+            ResetNewAbilities();
             if (isPlayer) GameInput.Frozen = false;
         }
 
@@ -602,8 +609,9 @@ namespace FPS
                 case AbilityType.BSOD:
                 case AbilityType.Spin:
                     return t && dist < info.radius * 0.8f && (vis || dist < info.radius * 0.4f) && Random.value < 0.5f;
+                default:
+                    return BotWantsNewAbility(logic, t, vis, dist);
             }
-            return false;
         }
 
         /// <summary>Testing helper: PageUp / PageDown give the next / previous ability (Home — a trap).</summary>

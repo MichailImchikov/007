@@ -96,9 +96,11 @@ namespace FPS
 
         /// <summary>Movement / reload-time multipliers (class passives, adrenaline): set by <see cref="ClassAbility"/>.</summary>
         float speedMul = 1f;
-        public float SpeedMul { get => speedMul * HyperMul; set => speedMul = value; }
+        public float SpeedMul { get => speedMul * HyperMul * TimeScale; set => speedMul = value; }
         /// <summary>"Гиперскорость" on top of the class / adrenaline speed (set every frame by AbilityUser).</summary>
         public float HyperMul { get; set; } = 1f;
+        /// <summary>"Хроно-купол" time dilation multiplier (set every frame by AbilityUser).</summary>
+        public float TimeScale { get; set; } = 1f;
         public float ReloadMul { get; set; } = 1f;
         public bool IsDead => dead;
         public float Health => health;
@@ -233,6 +235,7 @@ namespace FPS
             if (Teams.Friendly(info.attacker, combatant)) return default; // no friendly fire in team games
             if (MiniGames.Protects(combatant)) return default; // tic-tac-toe / ping-pong / fighting / race winner: untouchable
             if (KnifeDuel.Blocks(info, combatant)) return default; // knife duel: untouchable / the blades just locked
+            if (PinheadMode.Blocks(info, combatant)) return default;
             if (abilities && abilities.TryDeflect(info)) return default;
             if (abilities) info.amount *= abilities.IncomingDamageScale; // laser eyes: hardly scratched
             health -= info.amount;
@@ -591,7 +594,7 @@ namespace FPS
             aimError = Mathf.MoveTowards(aimError, errMin + targetSpeed * 0.18f, dt * 2.2f);
 
             reactTimer -= dt;
-            fireCd -= dt;
+            fireCd -= dt * TimeScale;
             bool fresh = Time.time - lastSeen < 0.25f && targetVisible;
             if (reloadTimer > 0f) return;
             if (ammo <= 0) { reloadTimer = ((WeaponCatalog.Get(weaponName)?.category ?? WeaponCategory.Assault) == WeaponCategory.Marksman ? 2.6f : 2.2f) * ReloadMul; ProcAudio.PlayAt(Sfx.MagOut, transform.position, 0.4f); return; }
@@ -696,7 +699,7 @@ namespace FPS
             }
             if (ammo <= 0) { reloadTimer = 2.2f * ReloadMul; ProcAudio.PlayAt(Sfx.MagOut, transform.position, 0.4f); return true; }
             antiReact -= dt;
-            fireCd -= dt;
+            fireCd -= dt * TimeScale;
             Vector3 to = dp - transform.position; to.y = 0f;
             if (antiReact > 0f || fireCd > 0f || Vector3.Angle(transform.forward, to) > 14f) return true;
             // small, fast target: the error grows with its speed and distance
@@ -737,7 +740,7 @@ namespace FPS
             ammo--;
             combatant.lastShotTime = Time.time;
             Vector3 eye = rig.head.position + Vector3.up * 0.06f;
-            float hc = target ? headChance + (target.abilities && target.abilities.BigHead ? 0.45f : 0f) : 0f;
+            float hc = target ? headChance + (target.abilities && target.abilities.BigHead ? 0.45f : 0f) + (PinheadMode.Active ? 0.55f : 0f) : 0f;
             Vector3 aimAt = forcedAim ?? (Random.value < hc ? target.Head : target.Chest);
             Vector3 dir = (aimAt - eye).normalized;
             float err = Mathf.Max(0.2f, aimError + extraErr) + spread + (agent.enabled && agent.velocity.magnitude > 0.5f ? 0.8f : 0f) + (abilities ? abilities.AimPenalty : 0f);
@@ -763,17 +766,32 @@ namespace FPS
                     bool crit = hb && hb.critical;
                     if (d is PlayerHealth ph)
                     {
-                        crit = hit.point.y > ph.transform.position.y + ph.motor.EyeHeight - 0.2f;
+                        if (PinheadMode.Active)
+                        {
+                            Vector3 hcPos = ph.transform.position + Vector3.up * (ph.motor.EyeHeight - 0.02f);
+                            Vector2 flat = new Vector2(hit.point.x - hcPos.x, hit.point.z - hcPos.z);
+                            crit = hit.point.y > hcPos.y - 0.09f && flat.magnitude < 0.14f;
+                        }
+                        else crit = hit.point.y > ph.transform.position.y + ph.motor.EyeHeight - 0.2f;
                         mult = crit ? 1.6f : 1f;
                     }
-                    float falloff = Mathf.Lerp(1f, 0.6f, Mathf.InverseLerp(prefDist * 1.5f, prefDist * 4f, hit.distance));
-                    d.TakeDamage(new DamageInfo
+                    bool pinBlocked = PinheadMode.Active && !crit && !(d is Destructible);
+                    if (!pinBlocked)
                     {
-                        amount = Mathf.Round(dmg * mult * falloff * dmgMul), point = hit.point, normal = hit.normal, direction = dir,
-                        critical = crit, attacker = combatant, weapon = weaponName
-                    });
+                        float falloff = Mathf.Lerp(1f, 0.6f, Mathf.InverseLerp(prefDist * 1.5f, prefDist * 4f, hit.distance));
+                        d.TakeDamage(new DamageInfo
+                        {
+                            amount = Mathf.Round(dmg * mult * falloff * dmgMul), point = hit.point, normal = hit.normal, direction = dir,
+                            critical = crit, attacker = combatant, weapon = weaponName
+                        });
+                    }
+                    else
+                    {
+                        FX.Ensure().SparkBurst(hit.point, hit.normal, 5, 5f);
+                        ProcAudio.PlayAt(Sfx.ImpactMetal, hit.point, 0.4f, 0.18f);
+                    }
                 }
-                if (hit.collider.GetComponentInParent<HumanoidRig>()) FX.Ensure().Blood(hit.point, hit.normal, 6);
+                if (hit.collider.GetComponentInParent<HumanoidRig>()) { if (!(PinheadMode.Active && !(hit.collider.GetComponent<Hitbox>()?.critical ?? false))) FX.Ensure().Blood(hit.point, hit.normal, 6); }
                 else if (!(d is PlayerHealth) && !(d is CombatBot))
                 {
                     var tag = hit.collider.GetComponentInParent<SurfaceTag>();

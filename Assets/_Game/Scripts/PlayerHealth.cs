@@ -78,6 +78,7 @@ namespace FPS
             if (Teams.Friendly(info.attacker, self)) return default; // no friendly fire in team games
             if (MiniGames.Protects(self)) return default; // tic-tac-toe / ping-pong / fighting / race winner: untouchable
             if (KnifeDuel.Blocks(info, self)) return default; // knife duel: untouchable / the blades just locked
+            if (PinheadMode.Blocks(info, self)) { ProcAudio.Play(Sfx.ImpactMetal, 0.35f, 0.15f); return default; }
             if (abilities && abilities.TryDeflect(info)) return default;
             float amount = info.amount * (abilities ? abilities.IncomingDamageScale : 1f); // laser eyes: hardly scratched
             if (info.attacker == self) amount *= 0.6f; // own grenade hurts less

@@ -365,7 +365,8 @@ namespace FPS
             }
             if (IsGrounded && groundedFor > 0.15f) slideQueued = false;
 
-            bool sprintInput = GameInput.SprintHeld && input.y > 0.3f && !BlockSprint && !InputBlocked;
+            bool topDown = TopDownMode.Controlling;
+            bool sprintInput = GameInput.SprintHeld && (topDown ? input.sqrMagnitude > 0.1f : input.y > 0.3f) && !BlockSprint && !InputBlocked;
             if (sprintInput && !IsSliding && !slideQueued) { crouchToggled = false; proneToggled = false; }
 
             Stance want = proneToggled ? Stance.Prone
@@ -377,7 +378,7 @@ namespace FPS
             IsCrouching = stance == Stance.Crouch;
             IsSprinting = sprintInput && stance == Stance.Stand;
 
-            Vector3 wish = transform.right * input.x + transform.forward * input.y;
+            Vector3 wish = topDown ? TopDownMode.GetWishDirection(input) : transform.right * input.x + transform.forward * input.y;
             if (wish.sqrMagnitude > 1f) wish.Normalize();
             bool hasInput = wish.sqrMagnitude > 0.01f;
             float target = IsProne ? proneSpeed : IsCrouching ? crouchSpeed : (IsSprinting ? sprintSpeed : walkSpeed);

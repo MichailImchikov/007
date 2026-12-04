@@ -150,8 +150,11 @@ namespace FPS
 
         // ------------------------------------------------------------------ slot API
 
+        bool suppressSay;
+
         public void Give(AbilityType type, AbilityType shown)
         {
+            ClearRouletteState();
             Type = type;
             Shown = shown == AbilityType.None ? type : shown;
             var info = AbilityDB.Get(Shown);
@@ -161,7 +164,7 @@ namespace FPS
             if (isPlayer) Say("Способность: " + info.name, info.desc + "   [V]", info.color);
         }
 
-        void Say(string title, string sub, Color c) => Message?.Invoke(title, sub, c);
+        void Say(string title, string sub, Color c) { if (!suppressSay) Message?.Invoke(title, sub, c); }
 
         /// <summary>HUD message from outside the ability system (e.g. the sky arena).</summary>
         public void Notify(string title, string sub, Color c) => Say(title, sub, c);
@@ -169,7 +172,7 @@ namespace FPS
         public bool TryActivate()
         {
             if (Type == AbilityType.None || !self || !self.alive) return false;
-            bool blocked = Cooldown > 0f || Busy || slipT > 0f || SkyArena.Active || KnifeDuel.InDuel(self) || MiniGames.Busy(self) || TimeRewind.Playing || CarRace.Active;
+            bool blocked = Cooldown > 0f || RouletteFrozen || Busy || slipT > 0f || SkyArena.Active || KnifeDuel.InDuel(self) || MiniGames.Busy(self) || TimeRewind.Playing || CarRace.Active;
             if (isPlayer && (motor.Locked || (loadout && (loadout.Throwing || loadout.Switching)) || (melee && melee.Busy))) blocked = true;
             if (blocked)
             {
@@ -177,9 +180,23 @@ namespace FPS
                 return false;
             }
             var t = Type;
+            if (t == AbilityType.PortalBlink)
+            {
+                if (!ExecutePortalBlink(AbilityDB.Get(t), out bool startCd)) return false;
+                if (startCd)
+                {
+                    var pinfo = AbilityDB.Get(t);
+                    Cooldown = CooldownTotal = Mathf.Max(0.5f, pinfo.cooldown);
+                    if (UsesLeft > 0 && --UsesLeft == 0) { Type = AbilityType.None; Shown = AbilityType.None; }
+                }
+                return true;
+            }
+            if (t == AbilityType.Roulette)
+                return ExecuteRoulette();
             if (!Execute(t)) return false;
             var info = AbilityDB.Get(t == AbilityType.ChickenTrap ? Shown : t);
             Cooldown = CooldownTotal = Mathf.Max(0.5f, info.cooldown);
+            if (thunderKillResetPending) { Cooldown = 0f; CooldownTotal = 1f; thunderKillResetPending = false; }
             if (t == AbilityType.ChickenTrap) { Type = AbilityType.None; Shown = AbilityType.None; Cooldown = 0f; }
             else if (UsesLeft > 0 && --UsesLeft == 0) { Type = AbilityType.None; Shown = AbilityType.None; }
             return true;
@@ -341,13 +358,13 @@ namespace FPS
             {
                 if (rocketAim) UpdateRocketAim(dt);
                 else if (GameInput.AbilityPressed && Type == AbilityType.ButtRocket) BeginRocketAim();
-                else if (GameInput.AbilityPressed) { if (Building) EndBuild(); else TryActivate(); }
+                else if (GameInput.AbilityPressed) { if (Building) EndBuild(); else if (PortalGunActive) EndPortalGun(); else TryActivate(); }
                 DebugCycle();
                 if (NearbyPickup && GameInput.PickupPressed && (!loadout || !loadout.LookedPickup) && !Busy) NearbyPickup.Take(this);
             }
 
             if (rocketAim && !self.alive) CancelRocketAim();
-            bool lowerAll = Morphed || Parrying || Building || InTicTacToe || Lasering || rocketAim || SkyArena.LocalRunner || BombHeaded || MiniGames.LowersWeapon(self);
+            bool lowerAll = Morphed || Parrying || Building || InTicTacToe || Lasering || rocketAim || SkyArena.LocalRunner || BombHeaded || PortalGunActive || MiniGames.LowersWeapon(self);
             if (rocketAim) { motor.SpeedMultiplier *= 0.5f; motor.BlockSprint = true; }
             WeaponController.AbilityLower = lowerAll ? 1f : 0f;
             if (loadout) loadout.ActionsBlocked = lowerAll;
@@ -357,11 +374,12 @@ namespace FPS
             motor.InputBlocked = slipT > 0f || InTicTacToe;
             if (IsChicken) motor.SpeedMultiplier *= 1.25f;
             if (Shrunk) motor.SpeedMultiplier *= 1.1f;
+            motor.SpeedMultiplier *= domeSpeedScale;
             tpBlend = Mathf.MoveTowards(tpBlend, Morphed ? 1f : 0f, dt * 3f);
             pcam.ThirdPerson = tpBlend;
             pcam.SlipAmount = slipAmt;
             fovAdd = Anim.Damp(fovAdd, phaseT > 0f ? 12f : rocketAim ? -22f * rocketAimGrow : 0f, 6f, dt);
-            pcam.FovAdd = fovAdd + hyperFov + bhopFov; // hyper speed / bunny hop speed widen the view
+            pcam.FovAdd = fovAdd + hyperFov + bhopFov + thunderFov; // hyper speed / bunny hop / thunder dash widen the view
         }
 
         void ApplyVisibility()

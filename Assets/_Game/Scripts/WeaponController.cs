@@ -434,6 +434,17 @@ namespace FPS
             magHidden = launcher;
         }
 
+        /// <summary>"Зеркальный маяк": instant full magazine refill on blink.</summary>
+        public void InstantReloadMagazine()
+        {
+            Init();
+            if (reloading) CancelReload();
+            int take = Mathf.Min(magSize - ammo, reserve);
+            ammo += take;
+            reserve -= take;
+            magHidden = launcher && ammo == 0;
+        }
+
         /// <summary>Time rewind: magazine and reserve as they were.</summary>
         public void SetAmmoRewind(int mag, int res)
         {
@@ -486,14 +497,14 @@ namespace FPS
             lowerBlend = Anim.Damp(lowerBlend, Mathf.Max(ExternalLower, AbilityLower), 14f, dt);
             float lower = Mathf.Max(lowerBlend, Mathf.Max(1f - Anim.Smooth(equipT), Anim.Smooth(holsterT)));
             // sky arena runner: knife only, the gun is not even in view
-            bool hideNow = SkyArena.LocalRunner || KnifeDuel.LocalCinematic; // knife duel: the camera films both fighters
+            bool hideNow = SkyArena.LocalRunner || KnifeDuel.LocalCinematic || (TopDownMode.ShowBody && !AnimDriven); // knife duel: the camera films both fighters
             if (hideNow != arenaHidden)
             {
                 arenaHidden = hideNow;
                 if (renderers != null) foreach (var r in renderers) if (r) r.enabled = !hideNow && !scopeOn;
             }
 
-            bool wantAim = GameInput.AimHeld && !reloading && !motor.IsVaulting && lower < 0.5f && !holstering;
+            bool wantAim = !TopDownMode.Controlling && GameInput.AimHeld && !reloading && !motor.IsVaulting && lower < 0.5f && !holstering;
             WantAim = wantAim;
             aim =Mathf.MoveTowards(aim, wantAim ? 1f : 0f, dt / Mathf.Max(0.01f, aimTime));
             aimEased = Anim.Smooth(aim);
@@ -531,7 +542,7 @@ namespace FPS
             if (pumping) UpdatePump(dt);
 
             bool canFire = !reloading && !pumping && !holstering && lower < 0.15f
-                           && sprintBlend < 0.3f && vaultBlend < 0.3f && wallTuck < 0.6f;
+                           && sprintBlend < 0.3f && vaultBlend < 0.3f && (wallTuck < 0.6f || TopDownMode.Controlling);
             bool trigger = fullAuto ? GameInput.FireHeld : GameInput.FirePressed;
             if (trigger && canFire && Time.time >= nextFire)
             {
@@ -628,6 +639,15 @@ namespace FPS
         /// </summary>
         public void HipRay(out Vector3 origin, out Vector3 dir, bool spread)
         {
+            if (TopDownMode.GetAimRay(owner, out origin, out dir))
+            {
+                if (spread)
+                {
+                    Vector2 td = Random.insideUnitCircle * (HipSpread * 0.5f);
+                    dir = Quaternion.LookRotation(dir, Vector3.up) * Quaternion.Euler(-td.y * 0.25f, td.x, 0f) * Vector3.forward;
+                }
+                return;
+            }
             Transform ct = cam ? cam.transform : transform;
             origin = ct.position;
             dir = ct.forward;
@@ -758,30 +778,63 @@ namespace FPS
             {
                 Vector2 r = n > 1 ? Random.insideUnitCircle * pelletSpread : Vector2.zero; // a shotgun's pellet pattern only
                 Vector3 dir = aimRot * Quaternion.Euler(-r.y, r.x, 0f) * Vector3.forward;
-                Vector3 end = origin + dir * range;
-                if (RaycastShot(origin, dir, out RaycastHit hit))
+                Vector3 shotOrig = origin;
+                Vector3 tracerStart = TopDownMode.Controlling ? origin : muzzle.position;
+                Vector3 end = shotOrig + dir * range;
+                RaycastHit hit;
+                bool didHit = RaycastShot(shotOrig, dir, out hit);
+                float maxPortalDist = didHit ? hit.distance : range;
+
+                if (PortalSurface.TryRedirectShot(shotOrig, dir, maxPortalDist, out Vector3 pHit, out Vector3 pOutOrigin, out Vector3 pOutDir))
+                {
+                    if (p == 0 || p % 3 == 0) FX.Ensure().Tracer(tracerStart, pHit);
+                    shotOrig = pOutOrigin;
+                    dir = pOutDir;
+                    tracerStart = pOutOrigin;
+                    end = shotOrig + dir * range;
+                    didHit = RaycastShot(shotOrig, dir, out hit);
+                }
+
+                if (didHit)
                 {
                     end = hit.point;
                     var hb = hit.collider.GetComponent<Hitbox>();
                     IDamageable dmg = hb ? hb.Owner : hit.collider.GetComponent<IDamageable>();
                     var tag = hit.collider.GetComponentInParent<SurfaceTag>();
                     SurfaceKind surf = tag ? tag.kind : SurfaceKind.Concrete;
+                    bool pinBlocked = false;
                     if (dmg != null)
                     {
                         bool crit = hb && hb.critical;
-                        float mult = hb ? hb.multiplier : 1f;
-                        float falloff = Mathf.Lerp(1f, falloffMin, Mathf.InverseLerp(falloffStart, falloffEnd, hit.distance));
-                        float amount = damage * mult * falloff * Random.Range(0.94f, 1.06f);
-                        if (hitAccum.TryGetValue(dmg, out var acc)) hitAccum[dmg] = (acc.amount + amount, acc.crit || crit, acc.point, acc.normal);
-                        else hitAccum[dmg] = (amount, crit, hit.point, hit.normal);
+                        if (PinheadMode.Active && !crit && !(dmg is Destructible))
+                        {
+                            pinBlocked = true;
+                            FX.Ensure().SparkBurst(hit.point, hit.normal, 5, 5f);
+                            ProcAudio.PlayAt(Sfx.ImpactMetal, hit.point, 0.45f, 0.18f);
+                        }
+                        else
+                        {
+                            float mult = hb ? hb.multiplier : 1f;
+                            float falloff = Mathf.Lerp(1f, falloffMin, Mathf.InverseLerp(falloffStart, falloffEnd, hit.distance));
+                            float amount = damage * mult * falloff * Random.Range(0.94f, 1.06f);
+                            if (hitAccum.TryGetValue(dmg, out var acc)) hitAccum[dmg] = (acc.amount + amount, acc.crit || crit, acc.point, acc.normal);
+                            else hitAccum[dmg] = (amount, crit, hit.point, hit.normal);
+                        }
                     }
                     if (hit.rigidbody && !hit.rigidbody.isKinematic)
                         hit.rigidbody.AddForceAtPosition(dir * impactForce / n, hit.point, ForceMode.Impulse);
                     var flesh = hit.collider.GetComponentInParent<HumanoidRig>();
-                    if (flesh) FX.Ensure().Blood(hit.point, hit.normal, n > 1 ? 4 : 8);
-                    else FX.Ensure().Impact(hit, dmg != null && !(dmg is Destructible) ? SurfaceKind.Metal : surf, dmg == null && hit.rigidbody == null);
+                    if (!pinBlocked)
+                    {
+                        if (flesh) FX.Ensure().Blood(hit.point, hit.normal, n > 1 ? 4 : 8);
+                        else FX.Ensure().Impact(hit, dmg != null && !(dmg is Destructible) ? SurfaceKind.Metal : surf, dmg == null && hit.rigidbody == null);
+                    }
                 }
-                if (p == 0 || p % 3 == 0) FX.Ensure().Tracer(muzzle.position, end);
+                if (p == 0 || p % 3 == 0)
+                {
+                    FX.Ensure().Tracer(tracerStart, end);
+                    TimeDomeProp.TrySpawnFrozenTracer(tracerStart, end);
+                }
                 if (NetGame.ShotEnds.Count < 9)
                     NetGame.ShotEnds.Add((end, hit.collider == null ? (byte)2 : hit.collider.GetComponentInParent<HumanoidRig>() ? (byte)1 : (byte)0));
             }

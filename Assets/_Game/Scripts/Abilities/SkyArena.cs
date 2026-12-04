@@ -117,6 +117,8 @@ namespace FPS
 
         void StartArena(Combatant who, float duration)
         {
+            TopDownMode.StopImmediate();
+            PinheadMode.Stop();
             active = true;
             caster = who;
             left = total = Mathf.Max(1f, duration);

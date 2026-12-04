@@ -111,6 +111,7 @@ namespace FPS
             if (!IsAlive || executing) return default;
             if (MiniGames.Protects(combatant)) return default; // tic-tac-toe / ping-pong / fighting / race winner: untouchable
             if (KnifeDuel.Blocks(info, combatant)) return default; // knife duel: untouchable / the blades just locked
+            if (PinheadMode.Blocks(info, combatant)) return default;
             health -= info.amount;
             bool killed = health <= 0f;
             flash = 1f;

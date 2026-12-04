@@ -682,7 +682,7 @@ namespace FPS
         /// </summary>
         void PlaceEyeCamera(float dt)
         {
-            if (!fpCam || !fpCam.cam || !fpCam.fxPivot || fpCam.ThirdPerson > 0.001f) return;
+            if (!fpCam || !fpCam.cam || !fpCam.fxPivot || fpCam.ThirdPerson > 0.001f || TopDownMode.Controlling) return;
             var camT = fpCam.cam.transform;
             var pivot = fpCam.fxPivot;
             var w = fpWeapon;
@@ -978,7 +978,7 @@ namespace FPS
 
         void FirstPersonVisibility()
         {
-            bool fpView = fpCam.ThirdPerson < 0.5f;
+            bool fpView = fpCam.ThirdPerson < 0.5f && !TopDownMode.ShowBody;
             bool scoped = fpWeapon && fpWeapon.IsScoped;
             int state = (fpView ? 1 : 0) | (scoped ? 2 : 0);
             if (state == visState) return;
@@ -989,7 +989,7 @@ namespace FPS
 
         void CameraShake(float dt)
         {
-            if (!fpCam || !fpCam.cam || fpCam.ThirdPerson > 0.001f) return;
+            if (!fpCam || !fpCam.cam || fpCam.ThirdPerson > 0.001f || TopDownMode.Controlling) return;
             var t = fpCam.cam.transform;
             t.localRotation = adsTilt; // aimed, the eye turned after a gun swayed past the limit (PlaceEyeCamera)
             shaker.Apply(t, dt);

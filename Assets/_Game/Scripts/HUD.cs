@@ -302,7 +302,7 @@ namespace FPS
             crossPos = Vector2.zero;
             crossRoot.anchoredPosition = crossPos;
             bool busy = weapon.IsBusy || (motor && ((motor.IsSprinting && motor.Speed01 > 0.45f) || motor.IsVaulting)) || (melee && melee.Busy) || (loadout && loadout.Throwing);
-            float targetAlpha = (1f - weapon.AimBlend) * (busy ? 0.2f : 1f);
+            float targetAlpha = TopDownMode.Controlling ? 0f : (1f - weapon.AimBlend) * (busy ? 0.2f : 1f);
             crossAlpha = Anim.Damp(crossAlpha, targetAlpha, 18f, dt);
             crossGroup.alpha = crossAlpha;
             float o = gap + 5.5f;

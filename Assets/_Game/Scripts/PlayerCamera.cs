@@ -224,7 +224,8 @@ namespace FPS
             // full-screen sniper scope — needs the same mouse movement to put the aim on a point the same share of the
             // screen away, whatever its zoom (AdsFov) and an optic's magnification (ScopeZoom). Then the "aimed" slider
             float zoomSens = GameSettings.AdsSensitivity * GameSettings.AdsLookScale(baseFov, AdsFov, ScopeZoom);
-            Vector2 look = Locked ? Vector2.zero : GameInput.LookDelta * Mathf.Lerp(1f, zoomSens, AimBlend);
+            bool topDown = TopDownMode.Controlling;
+            Vector2 look = (Locked || topDown) ? Vector2.zero : GameInput.LookDelta * Mathf.Lerp(1f, zoomSens, AimBlend);
             LastLookDelta = look;
             yaw += look.x;
             pitch = Mathf.Clamp(pitch - look.y, -pitchLimit, pitchLimit);
@@ -235,7 +236,8 @@ namespace FPS
             // ---- recoil: each shot pushes the aim itself (the barrel follows the view, the bullets follow the barrel),
             // spread over a few frames so it climbs instead of jumping. While firing it builds up and is held down with
             // the mouse; after the burst part of the climb settles back
-            ApplyRecoil(dt);
+            if (topDown) { recoilPending = Vector2.zero; recoilSettle = Vector2.zero; }
+            else ApplyRecoil(dt);
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             pitchPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
             recoilPivot.localRotation = Quaternion.identity;
@@ -306,28 +308,39 @@ namespace FPS
             float slip = Anim.Smooth(SlipAmount);
             deathPos += new Vector3(0f, -(motor.EyeHeight - 0.3f), -0.4f) * slip;
             deathRot += new Vector3(-75f, 0f, 18f) * slip;
-            fxPivot.localPosition = pp + bobPos + vaultPos + leanPos + deathPos;
-            fxPivot.localRotation = Quaternion.Euler(pr + bobRot + vaultRot + shakeRot + deathRot + new Vector3(0f, 0f, roll + la));
+            if (topDown)
+            {
+                fxPivot.localPosition = deathPos;
+                fxPivot.localRotation = Quaternion.Euler(deathRot);
+            }
+            else
+            {
+                fxPivot.localPosition = pp + bobPos + vaultPos + leanPos + deathPos;
+                fxPivot.localRotation = Quaternion.Euler(pr + bobRot + vaultRot + shakeRot + deathRot + new Vector3(0f, 0f, roll + la));
+            }
 
             // ---- third person chase camera with wall collision
-            if (ThirdPerson > 0.001f)
+            if (!topDown)
             {
-                float tp = Anim.Smooth(ThirdPerson);
-                Vector3 local = new Vector3(0.25f, 0.45f, -2.8f);
-                Vector3 dirW = fxPivot.TransformDirection(local);
-                float len = dirW.magnitude;
-                dirW /= len;
-                float allowed = len;
-                int n = Physics.SphereCastNonAlloc(fxPivot.position, 0.18f, dirW, tpHits, len, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-                for (int i = 0; i < n; i++)
-                    if (!tpHits[i].collider.transform.IsChildOf(transform) && tpHits[i].distance < allowed) allowed = Mathf.Max(0.2f, tpHits[i].distance - 0.05f);
-                cam.transform.localPosition = local / len * allowed * tp;
-                cam.transform.localRotation = Quaternion.Euler(8f * tp, 0f, 0f);
-            }
-            else if (cam.transform.localPosition != EyeOffset)
-            {
-                cam.transform.localPosition = EyeOffset;
-                cam.transform.localRotation = Quaternion.identity;
+                if (ThirdPerson > 0.001f)
+                {
+                    float tp = Anim.Smooth(ThirdPerson);
+                    Vector3 local = new Vector3(0.25f, 0.45f, -2.8f);
+                    Vector3 dirW = fxPivot.TransformDirection(local);
+                    float len = dirW.magnitude;
+                    dirW /= len;
+                    float allowed = len;
+                    int n = Physics.SphereCastNonAlloc(fxPivot.position, 0.18f, dirW, tpHits, len, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                    for (int i = 0; i < n; i++)
+                        if (!tpHits[i].collider.transform.IsChildOf(transform) && tpHits[i].distance < allowed) allowed = Mathf.Max(0.2f, tpHits[i].distance - 0.05f);
+                    cam.transform.localPosition = local / len * allowed * tp;
+                    cam.transform.localRotation = Quaternion.Euler(8f * tp, 0f, 0f);
+                }
+                else if (cam.transform.localPosition != EyeOffset)
+                {
+                    cam.transform.localPosition = EyeOffset;
+                    cam.transform.localRotation = Quaternion.identity;
+                }
             }
 
             // ---- FOV
@@ -338,7 +351,7 @@ namespace FPS
             targetFov += Mathf.Clamp(motor.HorizontalSpeed - motor.sprintSpeed, 0f, 6f) * 1.2f; // slide / impulse speed feel
             fovKick = Anim.Damp(fovKick, 0f, 5f, dt);
             moveFov = Anim.Damp(moveFov, targetFov, 6f, dt);
-            cam.fieldOfView = Mathf.Lerp(moveFov + fovKick + FovAdd, AdsFov, AimBlend);
+            if (!topDown) cam.fieldOfView = Mathf.Lerp(moveFov + fovKick + FovAdd, AdsFov, AimBlend);
         }
     }
 }

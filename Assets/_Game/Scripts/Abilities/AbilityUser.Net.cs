@@ -8,7 +8,8 @@ namespace FPS
     {
         Grapple, Rocket, Fart, Swap, Area, Build, Arena, Rewind, Clones, ClonePop,
         // one channel per newer ability; the feature writes its own sub-opcode first and parses the rest itself
-        PingPong, Brawl, KnifeFight, CarRace, BunnyHop, BombHead
+        PingPong, Brawl, KnifeFight, CarRace, BunnyHop, BombHead,
+        Pinhead, TopDown, BlackHole, PortalBlink, BounceZone, TimeDome, OrbitalBeam, ThunderDash, PortalGun
     }
 
     /// <summary>Effects one combatant's ability has on another one that lives on a different machine.</summary>
@@ -16,7 +17,8 @@ namespace FPS
     {
         Blind, Area, Teleport, Pull, PullEnd, ClonePop, TttStart, TttBoard, TttMove, TttEnd, DuelStart, DuelHit, DuelState, DuelEnd, DuelAbort,
         // one channel per newer ability; the feature writes its own sub-opcode first and parses the rest itself
-        PingPong, Brawl, KnifeFight, CarRace, BombHead
+        PingPong, Brawl, KnifeFight, CarRace, BombHead,
+        BlackHole, BounceZone, ThunderDash
     }
 
     /// <summary>
@@ -79,10 +81,12 @@ namespace FPS
             CarRace.RemoteInCar(self, s.Has(CharState.InCar));
             bigHeadT = s.Has(CharState.BigHead) ? 1f : 0f;
             confuseT = s.Has(CharState.Confused) ? 1f : 0f;
-            if (!Mathf.Approximately(bodyScale, s.bodyScale) || !Mathf.Approximately(headScale, s.headScale))
+            remoteHeadScale = Mathf.Max(0.05f, s.headScale);
+            float effHead = PinheadMode.Active ? PinheadMode.TinyHeadScale : remoteHeadScale;
+            if (!Mathf.Approximately(bodyScale, s.bodyScale) || !Mathf.Approximately(headScale, effHead))
             {
                 bodyScale = Mathf.Max(0.05f, s.bodyScale);
-                headScale = Mathf.Max(0.05f, s.headScale);
+                headScale = effHead;
                 ApplyBodyScale();
             }
 
@@ -99,6 +103,7 @@ namespace FPS
         }
 
         bool remoteLaser, remoteHyper;
+        float remoteHeadScale = 1f;
 
         void RemoteUpdate(float dt)
         {
@@ -106,6 +111,12 @@ namespace FPS
             RemoteLaser(dt, self && self.alive && remoteLaser);
             RemoteHyper(self && self.alive && remoteHyper);
             RemoteBombHeadUpdate(dt);
+            float wantHead = PinheadMode.Active ? PinheadMode.TinyHeadScale : remoteHeadScale;
+            if (!Mathf.Approximately(headScale, wantHead))
+            {
+                headScale = Mathf.MoveTowards(headScale, wantHead, dt * 7f);
+                ApplyBodyScale();
+            }
             if (chickenT > 0f)
             {
                 cluckT -= dt;
@@ -223,6 +234,15 @@ namespace FPS
                 case AbilityNetEvent.CarRace: CarRace.OnNetEvent(self, r); break;
                 case AbilityNetEvent.BunnyHop: OnBunnyHopNet(r); break;
                 case AbilityNetEvent.BombHead: OnBombHeadNet(r); break;
+                case AbilityNetEvent.Pinhead: PinheadMode.BeginRemote(self, r.ReadSingle()); break;
+                case AbilityNetEvent.TopDown: TopDownMode.BeginRemote(self, r.ReadSingle()); break;
+                case AbilityNetEvent.BlackHole: OnBlackHoleNet(r); break;
+                case AbilityNetEvent.PortalBlink: OnPortalNet(r); break;
+                case AbilityNetEvent.BounceZone: OnBounceZoneNet(r); break;
+                case AbilityNetEvent.TimeDome: OnTimeDomeNet(r); break;
+                case AbilityNetEvent.OrbitalBeam: OnOrbitalBeamNet(r); break;
+                case AbilityNetEvent.ThunderDash: OnThunderDashNet(r); break;
+                case AbilityNetEvent.PortalGun: OnPortalGunNet(r); break;
             }
         }
 
@@ -291,6 +311,9 @@ namespace FPS
                 case AbilityNetEffect.KnifeFight: KnifeFight.OnNetEffect(self, caster, r); break;
                 case AbilityNetEffect.CarRace: CarRace.OnNetEffect(self, caster, r); break;
                 case AbilityNetEffect.BombHead: OnBombHeadEffect(caster, r); break;
+                case AbilityNetEffect.BlackHole: OnBlackHoleEffect(caster, r); break;
+                case AbilityNetEffect.BounceZone: OnBounceZoneEffect(caster, r); break;
+                case AbilityNetEffect.ThunderDash: OnThunderDashEffect(caster, r); break;
                 case AbilityNetEffect.PullEnd:
                 {
                     bool stun = r.ReadBoolean();

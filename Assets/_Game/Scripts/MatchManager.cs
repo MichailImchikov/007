@@ -314,6 +314,10 @@ namespace FPS
             if (Ended) return;
             Ended = true;
             SkyArena.Stop();
+            PinheadMode.Stop();
+            TopDownMode.StopImmediate();
+            TimeDomeProp.ClearAll();
+            PortalSurface.ClearAll();
             Winner = Leader;
             if (ObjectiveMode.Current) WinnerTeam = ObjectiveMode.Current.DecideWinner();
             else if (Teams.Active)
