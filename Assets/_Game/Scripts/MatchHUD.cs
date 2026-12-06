@@ -256,6 +256,13 @@ namespace FPS
 
         static string TeamHex(int team) => ColorUtility.ToHtmlStringRGB(Teams.ColorOf(team));
 
+        int shownHealth = -1;
+        int shownTimeSec = -1;
+        float nextScoreCheck;
+        string shownScoreText;
+        Combatant cachedMe;
+        PlayerHealth cachedPh;
+
         void Update()
         {
             Hook();
@@ -270,7 +277,12 @@ namespace FPS
                 healthShown = Mathf.MoveTowards(healthShown, h01, dt * 1.5f);
                 healthFill.rectTransform.anchorMax = new Vector2(Mathf.Max(0.001f, h01), 1f);
                 healthFill.color = Color.Lerp(new Color(1f, 0.25f, 0.2f), new Color(0.9f, 0.95f, 0.9f), Mathf.InverseLerp(0.25f, 0.6f, h01));
-                healthText.text = Mathf.CeilToInt(ph.Health).ToString();
+                int hpInt = Mathf.CeilToInt(ph.Health);
+                if (hpInt != shownHealth)
+                {
+                    shownHealth = hpInt;
+                    healthText.text = hpInt.ToString();
+                }
                 protectImg.color = new Color(0.3f, 0.7f, 1f, ph.Protected ? 0.6f : 0f);
                 float low = h01 < 0.35f && !ph.IsDead ? 0.25f + Mathf.Sin(Time.unscaledTime * 5f) * 0.08f : 0f;
                 if (!ph.IsDead && ph.FreeFallTime > 2.5f)
@@ -332,19 +344,41 @@ namespace FPS
 
             // match info
             bool dm = mm;
-            timerText.enabled = scoreText.enabled = dm;
+            if (timerText.enabled != dm) timerText.enabled = dm;
+            if (scoreText.enabled != dm) scoreText.enabled = dm;
             if (dm)
             {
-                timerText.text = FormatTime(mm.TimeLeft);
-                timerText.color = mm.TimeLeft < 30f ? new Color(1f, 0.4f, 0.3f) : Color.white;
-                var me = ph ? ph.GetComponent<Combatant>() : null;
-                var lead = mm.Leader;
-                if (ObjectiveMode.Current)
-                    scoreText.text = $"{mm.mapName}  ·  " + ObjectiveMode.Current.ScoreLine(me ? me.team : 0);
-                else if (Teams.Active)
-                    scoreText.text = $"{mm.mapName}  ·  <color=#{TeamHex(0)}><b>{Teams.Names[0].ToUpperInvariant()} {Teams.Score(0)}</b></color> : <color=#{TeamHex(1)}><b>{Teams.Score(1)} {Teams.Names[1].ToUpperInvariant()}</b></color>  ·  до {Teams.KillLimit}  ·  Вы: <b>{(me ? me.kills : 0)}</b>";
-                else
-                    scoreText.text = $"{mm.mapName}  ·  Вы: <b>{(me ? me.kills : 0)}</b>  ·  Лидер: {(lead ? lead.displayName : "-")} ({(lead ? lead.kills : 0)})  ·  до {MatchSettings.killLimit}";
+                int timeSec = Mathf.Max(0, Mathf.FloorToInt(mm.TimeLeft));
+                if (timeSec != shownTimeSec)
+                {
+                    shownTimeSec = timeSec;
+                    timerText.text = FormatTime(timeSec);
+                    timerText.color = timeSec < 30 ? new Color(1f, 0.4f, 0.3f) : Color.white;
+                }
+                if (ph != cachedPh)
+                {
+                    cachedPh = ph;
+                    cachedMe = ph ? ph.GetComponent<Combatant>() : null;
+                }
+                nextScoreCheck -= dt;
+                if (nextScoreCheck <= 0f)
+                {
+                    nextScoreCheck = 0.25f;
+                    var me = cachedMe;
+                    var lead = mm.Leader;
+                    string nextScore;
+                    if (ObjectiveMode.Current)
+                        nextScore = $"{mm.mapName}  ·  " + ObjectiveMode.Current.ScoreLine(me ? me.team : 0);
+                    else if (Teams.Active)
+                        nextScore = $"{mm.mapName}  ·  <color=#{TeamHex(0)}><b>{Teams.Names[0].ToUpperInvariant()} {Teams.Score(0)}</b></color> : <color=#{TeamHex(1)}><b>{Teams.Score(1)} {Teams.Names[1].ToUpperInvariant()}</b></color>  ·  до {Teams.KillLimit}  ·  Вы: <b>{(me ? me.kills : 0)}</b>";
+                    else
+                        nextScore = $"{mm.mapName}  ·  Вы: <b>{(me ? me.kills : 0)}</b>  ·  Лидер: {(lead ? lead.displayName : "-")} ({(lead ? lead.kills : 0)})  ·  до {MatchSettings.killLimit}";
+                    if (nextScore != shownScoreText)
+                    {
+                        shownScoreText = nextScore;
+                        scoreText.text = nextScore;
+                    }
+                }
             }
 
             // scoreboard (Tab) and end screen

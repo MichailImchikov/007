@@ -34,8 +34,13 @@ namespace FPS
         float hitTimer, hitDuration = 0.25f, hitScale = 1f;
         Color hitColor = Color.white;
         int shots, hits, kills;
-        int shownAmmo = -1;
+        int shownAmmo = -1, shownReserve = -1, shownGrenades = -1, shownMaxGrenades = -1;
+        int shownShots = -1, shownHits = -1, shownKills = -1;
+        int shownSpeedTenths = -1, shownHammerTenths = -2, shownLightSteps = -1;
+        bool shownLightOn, shownOnPrimary, shownSprintOn;
+        string shownWeaponName, shownMode, shownPrimary, shownSecondary;
         float ammoPunch;
+        float nextFindTimer;
         bool scopeOn;
         WeaponController lastWeapon;
 
@@ -223,6 +228,7 @@ namespace FPS
         /// <summary>Crosshair color follows the settings.</summary>
         void RefreshKeys()
         {
+            shownHammerTenths = -2;
             var c = GameSettings.CrosshairColors[Mathf.Clamp(GameSettings.CrosshairColor, 0, GameSettings.CrosshairColors.Length - 1)];
             foreach (var img in crossImgs) if (img) img.color = c;
         }
@@ -295,14 +301,26 @@ namespace FPS
             var weapon = loadout ? loadout.Active : FindAnyObjectByType<WeaponController>();
             if (!weapon || !cam) return;
 
-            if (!flashlight) flashlight = FindAnyObjectByType<Flashlight>();
+            if (!flashlight && nextFindTimer <= 0f)
+            {
+                flashlight = FindAnyObjectByType<Flashlight>();
+                nextFindTimer = 1f;
+            }
+            else if (nextFindTimer > 0f) nextFindTimer -= dt;
             float lp = flashlight ? flashlight.HoldProgress : 0f;
-            lightText.enabled = lp > 0f;
-            if (lp > 0f)
+            bool lightVis = lp > 0f;
+            if (lightText.enabled != lightVis) lightText.enabled = lightVis;
+            if (lightVis)
             {
                 int n = Mathf.RoundToInt(lp * 10f);
-                lightText.text = (flashlight.On ? "Выключить фонарик  " : "Включить фонарик  ") + new string('■', n) + new string('□', 10 - n);
+                if (n != shownLightSteps || flashlight.On != shownLightOn)
+                {
+                    shownLightSteps = n;
+                    shownLightOn = flashlight.On;
+                    lightText.text = (shownLightOn ? "Выключить фонарик  " : "Включить фонарик  ") + new string('■', n) + new string('□', 10 - n);
+                }
             }
+            else shownLightSteps = -1;
 
             scopeAlpha = Mathf.MoveTowards(scopeAlpha, scopeOn ? 1f : 0f, dt * 12f);
             scopeGroup.alpha = scopeAlpha;
@@ -350,54 +368,102 @@ namespace FPS
             promptGroup.alpha = promptAlpha;
 
             // ammo & weapon
-            if (weapon != lastWeapon) { lastWeapon = weapon; shownAmmo = -1; ammoPunch = 1f; }
+            if (weapon != lastWeapon) { lastWeapon = weapon; shownAmmo = -1; shownReserve = -1; ammoPunch = 1f; }
             if (weapon.Ammo != shownAmmo)
             {
                 if (weapon.Ammo < shownAmmo) ammoPunch = 1f;
                 shownAmmo = weapon.Ammo;
                 ammoText.text = shownAmmo.ToString();
+                bool low = shownAmmo <= Mathf.Max(1, weapon.magSize / 4);
+                ammoText.color = low ? new Color(1f, 0.35f, 0.3f) : Color.white;
             }
-            ammoPunch = Mathf.MoveTowards(ammoPunch, 0f, dt * 8f);
-            ammoText.rectTransform.localScale = Vector3.one * (1f + 0.12f * ammoPunch);
-            bool low = weapon.Ammo <= Mathf.Max(1, weapon.magSize / 4);
-            ammoText.color = low ? new Color(1f, 0.35f, 0.3f) : Color.white;
-            reserveText.text = "/ " + weapon.Reserve;
-            weaponText.text = weapon.weaponName;
-            modeText.text = weapon.IsReloading ? "ПЕРЕЗАРЯДКА" : weapon.boltAction ? "ЗАТВОР" : weapon.pumpAction ? "ПОМПА" : (weapon.FullAuto ? "АВТО" : "ОДИНОЧНЫЙ");
+            if (ammoPunch > 0f)
+            {
+                ammoPunch = Mathf.MoveTowards(ammoPunch, 0f, dt * 8f);
+                ammoText.rectTransform.localScale = Vector3.one * (1f + 0.12f * ammoPunch);
+            }
+            if (weapon.Reserve != shownReserve)
+            {
+                shownReserve = weapon.Reserve;
+                reserveText.text = "/ " + shownReserve;
+            }
+            if (weapon.weaponName != shownWeaponName)
+            {
+                shownWeaponName = weapon.weaponName;
+                weaponText.text = shownWeaponName;
+            }
+            string mode = weapon.IsReloading ? "ПЕРЕЗАРЯДКА" : weapon.boltAction ? "ЗАТВОР" : weapon.pumpAction ? "ПОМПА" : (weapon.FullAuto ? "АВТО" : "ОДИНОЧНЫЙ");
+            if (mode != shownMode)
+            {
+                shownMode = mode;
+                modeText.text = mode;
+            }
             if (loadout)
             {
                 string p = loadout.primaryName, sc = loadout.secondaryName;
                 bool onP = weapon.weaponName == p;
-                slotsText.text = (onP ? "<b>1  " + p + "</b>" : "1  " + p) + "      " + (!onP ? "<b>2  " + sc + "</b>" : "2  " + sc);
-                grenadeText.text = "Гранаты  " + new string('●', loadout.grenades) + new string('○', Mathf.Max(0, loadout.maxGrenades - loadout.grenades));
+                if (p != shownPrimary || sc != shownSecondary || onP != shownOnPrimary)
+                {
+                    shownPrimary = p; shownSecondary = sc; shownOnPrimary = onP;
+                    slotsText.text = (onP ? "<b>1  " + p + "</b>" : "1  " + p) + "      " + (!onP ? "<b>2  " + sc + "</b>" : "2  " + sc);
+                }
+                if (loadout.grenades != shownGrenades || loadout.maxGrenades != shownMaxGrenades)
+                {
+                    shownGrenades = loadout.grenades;
+                    shownMaxGrenades = loadout.maxGrenades;
+                    grenadeText.text = "Гранаты  " + new string('●', shownGrenades) + new string('○', Mathf.Max(0, shownMaxGrenades - shownGrenades));
+                }
             }
 
             if (hammerText)
             {
                 bool showHammer = melee && melee.IsHammer;
-                hammerText.enabled = showHammer;
+                if (hammerText.enabled != showHammer) hammerText.enabled = showHammer;
                 if (showHammer)
                 {
                     float cd = melee.HammerCooldownLeft;
-                    if (cd > 0.05f)
+                    int tenths = cd > 0.05f ? Mathf.CeilToInt(cd * 10f) : 0;
+                    if (tenths != shownHammerTenths)
                     {
-                        hammerText.text = $"[{K(BindAction.Melee)}] МОЛОТ  {cd:0.0} с";
-                        hammerText.color = new Color(1f, 0.52f, 0.22f, 0.9f);
-                    }
-                    else
-                    {
-                        hammerText.text = $"[{K(BindAction.Melee)}] МОЛОТ  ГОТОВ";
-                        hammerText.color = new Color(1f, 0.84f, 0.34f, 0.95f);
+                        shownHammerTenths = tenths;
+                        if (tenths > 0)
+                        {
+                            hammerText.text = $"[{K(BindAction.Melee)}] МОЛОТ  {tenths * 0.1f:0.0} с";
+                            hammerText.color = new Color(1f, 0.52f, 0.22f, 0.9f);
+                        }
+                        else
+                        {
+                            hammerText.text = $"[{K(BindAction.Melee)}] МОЛОТ  ГОТОВ";
+                            hammerText.color = new Color(1f, 0.84f, 0.34f, 0.95f);
+                        }
                     }
                 }
             }
 
-            if (motor) speedText.text = motor.HorizontalSpeed > 0.3f ? $"{motor.HorizontalSpeed:0.0} м/с" : "";
-            sprintText.text = GameSettings.SprintToggle && GameInput.SprintLatched ? "БЕГ" : "";
+            if (motor)
+            {
+                float spd = motor.HorizontalSpeed;
+                int spdTenths = spd > 0.3f ? Mathf.RoundToInt(spd * 10f) : 0;
+                if (spdTenths != shownSpeedTenths)
+                {
+                    shownSpeedTenths = spdTenths;
+                    speedText.text = spdTenths > 0 ? $"{spdTenths * 0.1f:0.0} м/с" : "";
+                }
+            }
+            bool sprintOn = GameSettings.SprintToggle && GameInput.SprintLatched;
+            if (sprintOn != shownSprintOn)
+            {
+                shownSprintOn = sprintOn;
+                sprintText.text = sprintOn ? "БЕГ" : "";
+            }
             fpsAcc += Time.unscaledDeltaTime; fpsFrames++;
             if (fpsAcc >= 0.5f) { fpsText.text = GameSettings.ShowFps ? Mathf.RoundToInt(fpsFrames / fpsAcc) + " FPS" : ""; fpsAcc = 0f; fpsFrames = 0; }
-            float acc = shots > 0 ? hits * 100f / shots : 0f;
-            statsText.text = $"Выстрелы {shots}   Попадания {hits} ({acc:0}%)   Сбито {kills}";
+            if (shots != shownShots || hits != shownHits || kills != shownKills)
+            {
+                shownShots = shots; shownHits = hits; shownKills = kills;
+                float acc = shots > 0 ? hits * 100f / shots : 0f;
+                statsText.text = $"Выстрелы {shots}   Попадания {hits} ({acc:0}%)   Сбито {kills}";
+            }
         }
     }
 }

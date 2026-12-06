@@ -25,7 +25,7 @@ namespace FPS
         Transform[] scorches; Vector3[] scorchNormals; Collider[] scorchHosts; Vector3[] scorchHostPos; Quaternion[] scorchHostRot; int scorchIdx;
         LineRenderer[] tracers;
         Vector3[] trA, trB; float[] trDist, trTravel; int trIdx;
-        Transform[] decals; Vector3[] decalNormals; Collider[] decalHosts; Vector3[] decalHostPos; Quaternion[] decalHostRot; int decalIdx; int decalCheckCursor;
+        Transform[] decals; Vector3[] decalNormals; Collider[] decalHosts; Vector3[] decalHostPos; Quaternion[] decalHostRot; int decalIdx; int decalCheckCursor; float decalCheckTimer;
         static readonly RaycastHit[] decalProbeHits = new RaycastHit[16];
         Rigidbody[] shells; PhysicsDebris[] shellSnd; int shellIdx;
         readonly Queue<GameObject> droppedMags = new Queue<GameObject>();
@@ -233,7 +233,7 @@ namespace FPS
         {
             var host = hit.collider;
             if (!host || host.isTrigger || host.gameObject.layer == DebrisLayer) return;
-            if (host.GetComponent<WalkThroughPropTag>() || host.GetComponent<WorldChunkTag>()) return;
+            if (host.TryGetComponent<WalkThroughPropTag>(out _) || host.TryGetComponent<WorldChunkTag>(out _)) return;
             if (host.attachedRigidbody && !host.attachedRigidbody.isKinematic) return;
 
             Vector3 n = hit.normal.sqrMagnitude > 1e-4f ? hit.normal.normalized : Vector3.up;
@@ -346,6 +346,16 @@ namespace FPS
             return score >= 4;
         }
 
+        static bool HasComponentInParent<T>(Transform t) where T : Component
+        {
+            while (t)
+            {
+                if (t.TryGetComponent<T>(out _)) return true;
+                t = t.parent;
+            }
+            return false;
+        }
+
         static bool HasSolidSurfaceAt(Vector3 point, Vector3 normal)
         {
             Vector3 n = normal.sqrMagnitude > 1e-4f ? normal.normalized : Vector3.up;
@@ -354,10 +364,11 @@ namespace FPS
             {
                 var c = decalProbeHits[i].collider;
                 if (!c || c.isTrigger || c.gameObject.layer == DebrisLayer) continue;
-                if (c.GetComponent<WorldChunkTag>() || c.GetComponent<WalkThroughPropTag>()) continue;
-                if (c.GetComponentInParent<Combatant>() || c.GetComponentInParent<CharacterController>() || c.GetComponent<Hitbox>())
-                    continue;
                 if (c.attachedRigidbody && !c.attachedRigidbody.isKinematic) continue;
+                if (c.TryGetComponent<WorldChunkTag>(out _) || c.TryGetComponent<WalkThroughPropTag>(out _) || c.TryGetComponent<Hitbox>(out _)) continue;
+                Transform tr = c.transform;
+                if (HasComponentInParent<Combatant>(tr) || HasComponentInParent<CharacterController>(tr))
+                    continue;
                 return true;
             }
             return false;
@@ -504,7 +515,7 @@ namespace FPS
         {
             EnsureExtra();
             if (!hostCol || !hostCol.enabled || hostCol.isTrigger || hostCol.gameObject.layer == DebrisLayer) return;
-            if (hostCol.GetComponent<WorldChunkTag>() || hostCol.GetComponent<WalkThroughPropTag>()) return;
+            if (hostCol.TryGetComponent<WorldChunkTag>(out _) || hostCol.TryGetComponent<WalkThroughPropTag>(out _)) return;
             if (hostCol.attachedRigidbody && !hostCol.attachedRigidbody.isKinematic) return;
 
             Vector3 n = groundNormal.sqrMagnitude > 1e-4f ? groundNormal.normalized : Vector3.up;
@@ -668,24 +679,29 @@ namespace FPS
                 tracers[i].SetPosition(1, trA[i] + dir * head);
             }
 
-            if (decals != null && decals.Length > 0)
+            decalCheckTimer += dt;
+            if (decalCheckTimer >= 0.15f)
             {
-                for (int k = 0; k < 12; k++)
+                decalCheckTimer = 0f;
+                if (decals != null && decals.Length > 0)
                 {
-                    int idx = decalCheckCursor;
-                    decalCheckCursor = (decalCheckCursor + 1) % decals.Length;
-                    var d = decals[idx];
-                    if (d && d.gameObject.activeSelf && !IsDecalStillSupported(idx))
-                        d.gameObject.SetActive(false);
+                    for (int k = 0; k < 12; k++)
+                    {
+                        int idx = decalCheckCursor;
+                        decalCheckCursor = (decalCheckCursor + 1) % decals.Length;
+                        var d = decals[idx];
+                        if (d && d.gameObject.activeSelf && !IsDecalStillSupported(idx))
+                            d.gameObject.SetActive(false);
+                    }
                 }
-            }
-            if (scorches != null)
-            {
-                for (int i = 0; i < scorches.Length; i++)
+                if (scorches != null)
                 {
-                    var s = scorches[i];
-                    if (s && s.gameObject.activeSelf && !IsScorchStillSupported(i))
-                        s.gameObject.SetActive(false);
+                    for (int i = 0; i < scorches.Length; i++)
+                    {
+                        var s = scorches[i];
+                        if (s && s.gameObject.activeSelf && !IsScorchStillSupported(i))
+                            s.gameObject.SetActive(false);
+                    }
                 }
             }
         }

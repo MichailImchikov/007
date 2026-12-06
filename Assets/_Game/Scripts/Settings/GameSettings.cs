@@ -65,7 +65,7 @@ namespace FPS
         public static float Fov = 64f;
         public static float Volume = 0.9f;
         public static bool Fullscreen = true;
-        public static bool VSync = true;
+        public static bool VSync;
         public static bool ShowFps;
         /// <summary>Minimap in the bottom-left corner.</summary>
         public static bool MiniMapOn = true;
@@ -121,7 +121,7 @@ namespace FPS
             Fov = PlayerPrefs.GetFloat(P + "fov", 64f);
             Volume = PlayerPrefs.GetFloat(P + "volume", 0.9f);
             Fullscreen = PlayerPrefs.GetInt(P + "fullscreen", Screen.fullScreen ? 1 : 0) == 1;
-            VSync = PlayerPrefs.GetInt(P + "vsync", 1) == 1;
+            VSync = PlayerPrefs.GetInt(P + "vsync", 0) == 1;
             ShowFps = PlayerPrefs.GetInt(P + "fps", 0) == 1;
             MiniMapOn = PlayerPrefs.GetInt(P + "minimap", 1) == 1;
             MiniMapRotate = PlayerPrefs.GetInt(P + "minimapRotate", 1) == 1;
@@ -158,7 +158,9 @@ namespace FPS
         {
             GameInput.MouseSensitivity = 0.085f * Mathf.Clamp(Sensitivity, 0.05f, 20f);
             AudioListener.volume = Mathf.Clamp01(Volume / 0.9f); // 90% on the slider = the mix as designed
-            QualitySettings.vSyncCount = VSync ? 1 : 0;
+            // In Editor Play Mode on D3D12, forcing vSyncCount = 1 causes 15-22ms WaitForLastPresentation stalls;
+            // standalone builds still respect the VSync setting.
+            QualitySettings.vSyncCount = (!Application.isEditor && VSync) ? 1 : 0;
             if (!Application.isEditor && Screen.fullScreen != Fullscreen)
                 Screen.fullScreenMode = Fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
             if (save) Save();
@@ -174,7 +176,7 @@ namespace FPS
         public static void ResetAll()
         {
             Sensitivity = 1f; AdsSensitivity = 1f; AdsRelative = true; AdsCoefficient = 1.33f; InvertY = false; SprintToggle = false; AimToggle = false; CrouchHoldIsToggle = false;
-            Fov = 64f; Volume = 0.9f; VSync = true; ShowFps = false; MiniMapOn = true; MiniMapRotate = true; CrosshairColor = 0;
+            Fov = 64f; Volume = 0.9f; VSync = false; ShowFps = false; MiniMapOn = true; MiniMapRotate = true; CrosshairColor = 0;
             ResetBinds();
         }
 
