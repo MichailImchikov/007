@@ -14,8 +14,9 @@ namespace FPS
 
         bool open;
         CanvasGroup group;
-        RectTransform root;
+        RectTransform root, colRT;
         Text loadoutNote;
+        float openT;
 
         public static PauseMenu Ensure()
         {
@@ -40,44 +41,74 @@ namespace FPS
 
             root = UIKit.Rect("Panel", transform);
             UIKit.Fill(root);
-            var bg = root.gameObject.AddComponent<Image>(); bg.color = new Color(0.015f, 0.02f, 0.028f, 0.8f);
+            var bg = root.gameObject.AddComponent<Image>(); bg.color = new Color(0.01f, 0.015f, 0.025f, 0.84f);
             group = root.gameObject.AddComponent<CanvasGroup>();
 
-            // left column
-            var col = UIKit.Panel(root, "Column", new Color(0.06f, 0.065f, 0.075f, 0.94f), 0).rectTransform;
-            col.anchorMin = new Vector2(0f, 0f); col.anchorMax = new Vector2(0f, 1f); col.pivot = new Vector2(0f, 0.5f);
-            col.sizeDelta = new Vector2(620f, 0f); col.anchoredPosition = Vector2.zero;
-            var edge = UIKit.Solid(col, "Edge", UIKit.Accent).rectTransform;
-            edge.anchorMin = new Vector2(1f, 0f); edge.anchorMax = Vector2.one; edge.pivot = new Vector2(1f, 0.5f);
-            edge.sizeDelta = new Vector2(3f, 0f); edge.anchoredPosition = Vector2.zero;
+            // Centered Floating Tactical Command Hub
+            var card = UIKit.Panel(root, "PauseHub", UIKit.PanelC, 18).rectTransform;
+            colRT = card;
+            card.anchorMin = card.anchorMax = card.pivot = new Vector2(0.5f, 0.5f);
+            card.sizeDelta = new Vector2(760f, Teams.Active ? 590f : 520f);
+            card.anchoredPosition = Vector2.zero;
+            UIKit.FrameBorder(card, 18, new Color(0.75f, 0.92f, 1f, 0.16f));
+            var topLine = UIKit.Solid(card, "TopAccent", UIKit.Accent).rectTransform;
+            topLine.anchorMin = new Vector2(0f, 1f); topLine.anchorMax = new Vector2(1f, 1f); topLine.pivot = new Vector2(0.5f, 1f);
+            topLine.sizeDelta = new Vector2(-40f, 3f); topLine.anchoredPosition = Vector2.zero;
 
-            var title = UIKit.Label(col, "ПАУЗА", 76, TextAnchor.LowerLeft, UIKit.TextC, true, FontStyle.Bold);
-            title.rectTransform.SetTop(110f, 96f, 90f);
-            sub = UIKit.Label(col, SubLine(), 20, TextAnchor.UpperLeft, UIKit.Accent, true);
-            sub.rectTransform.SetTop(212f, 30f, 94f);
+            var title = UIKit.Label(card, "ПАУЗА", 46, TextAnchor.UpperLeft, UIKit.TextC, true, FontStyle.Bold);
+            title.rectTransform.SetTop(24f, 54f, 32f);
+            sub = UIKit.Label(card, SubLine(), 17, TextAnchor.UpperRight, UIKit.Accent, true);
+            sub.rectTransform.SetTop(38f, 30f, 32f);
 
-            float y = 268f;
-            Btn(col, "Продолжить", ref y, Resume, UIKit.Style.Primary);
-            y += 10f;
-            Btn(col, "Снаряжение", ref y, () => LoadoutPanel.Open(transform, MatchManager.Instance, RefreshNote));
-            // team games: go over to the other side (starts again there, no death counted)
+            // Active loadout status bar
+            var statusCard = UIKit.Panel(card, "StatusCard", UIKit.Card, 10).rectTransform;
+            statusCard.SetTop(88f, 52f, 32f);
+            UIKit.FrameBorder(statusCard, 10, UIKit.Border);
+            loadoutNote = UIKit.Label(statusCard, "", 17, TextAnchor.MiddleLeft, UIKit.TextDim);
+            UIKit.Fill(loadoutNote.rectTransform, 18f, 0f, 18f, 0f);
+
+            // Full-width primary Resume CTA
+            var resBtn = UIKit.Button(card, "ПРОДОЛЖИТЬ  ▶", Resume, UIKit.Style.Primary, 28);
+            ((RectTransform)resBtn.transform).SetTop(156f, 66f, 32f);
+
+            // 2-column action grid
+            Button GridBtn(string label, float topY, int colIdx, System.Action a, UIKit.Style style = UIKit.Style.Normal)
+            {
+                var b = UIKit.Button(card, label, a, style, 22);
+                var rt = (RectTransform)b.transform;
+                rt.anchorMin = new Vector2(colIdx == 0 ? 0f : 0.5f, 1f);
+                rt.anchorMax = new Vector2(colIdx == 0 ? 0.5f : 1f, 1f);
+                rt.pivot = new Vector2(0.5f, 1f);
+                rt.offsetMin = new Vector2(colIdx == 0 ? 32f : 8f, -(topY + 58f));
+                rt.offsetMax = new Vector2(colIdx == 0 ? -8f : -32f, -topY);
+                return b;
+            }
+
+            float y = 238f;
+            GridBtn("Снаряжение", y, 0, () => LoadoutPanel.Open(transform, MatchManager.Instance, RefreshNote));
+            GridBtn("Настройки", y, 1, () => SettingsPanel.Open(transform));
+            y += 70f;
+
             if (Teams.Active)
             {
-                teamBtn = Btn(col, "Сменить команду", ref y, SwitchTeam);
+                teamBtn = UIKit.Button(card, "Сменить команду", SwitchTeam, UIKit.Style.Normal, 22);
+                ((RectTransform)teamBtn.transform).SetTop(y, 58f, 32f);
                 teamLabel = UIKit.LabelOf(teamBtn);
+                y += 70f;
             }
-            Btn(col, "Настройки", ref y, () => SettingsPanel.Open(transform));
-            y += 10f;
-            resetBtn = Btn(col, "Ресет (умереть)", ref y, ResetPlayer, UIKit.Style.Danger);
-            var restart = Btn(col, "Начать заново", ref y, () =>
+
+            var restart = GridBtn("Начать заново", y, 0, () =>
             {
                 Time.timeScale = 1f; GameInput.Blocked = false;
                 if (Net.IsHost) { NetGame.HostLoadMap(SceneManager.GetActiveScene().name); return; }
                 SceneManager.LoadScene(SceneManager.GetActiveScene().name);
             });
-            if (Net.IsClient) restart.gameObject.SetActive(false); // only the host restarts a network match
-            Btn(col, Net.Active ? "Покинуть игру" : "Главное меню", ref y, () => { Time.timeScale = 1f; GameInput.Blocked = false; NetGame.Leave(); SceneManager.LoadScene("MainMenu"); });
-            Btn(col, "Выход из игры", ref y, () =>
+            if (Net.IsClient) restart.interactable = false;
+            resetBtn = GridBtn("Ресет (умереть)", y, 1, ResetPlayer, UIKit.Style.Danger);
+            y += 70f;
+
+            GridBtn(Net.Active ? "Покинуть игру" : "Главное меню", y, 0, () => { Time.timeScale = 1f; GameInput.Blocked = false; NetGame.Leave(); SceneManager.LoadScene("MainMenu"); });
+            GridBtn("Выход из игры", y, 1, () =>
             {
                 Application.Quit();
 #if UNITY_EDITOR
@@ -85,8 +116,6 @@ namespace FPS
 #endif
             }, UIKit.Style.Ghost);
 
-            loadoutNote = UIKit.Label(col, "", 19, TextAnchor.UpperLeft, UIKit.TextDim);
-            loadoutNote.rectTransform.SetTop(y + 20f, 80f, 94f);
             SetOpen(false);
         }
 
@@ -171,10 +200,11 @@ namespace FPS
         void SetOpen(bool o)
         {
             open = o;
-            group.alpha = o ? 1f : 0f;
+            openT = 0f;
+            group.alpha = 0f;
             group.blocksRaycasts = o;
             group.interactable = o;
-            if (!o) MenuPanel.CloseAll();
+            if (!o) { MenuPanel.CloseAll(); if (colRT) colRT.localScale = Vector3.one * 0.94f; }
             else { RefreshNote(); RefreshTeam(); RefreshReset(); if (sub) sub.text = SubLine(); }
             bool matchOver = MatchManager.Instance && MatchManager.Instance.Ended;
             if (!matchOver && !Net.Active) Time.timeScale = o ? 0f : 1f; // a network match never pauses
@@ -187,6 +217,13 @@ namespace FPS
 
         void Update()
         {
+            if (open && openT < 1f)
+            {
+                openT = Mathf.MoveTowards(openT, 1f, Time.unscaledDeltaTime * 8f);
+                float e = 1f - (1f - openT) * (1f - openT);
+                group.alpha = e;
+                if (colRT) colRT.localScale = Vector3.one * Mathf.Lerp(0.94f, 1f, e);
+            }
             if (open && teamBtn) RefreshTeam(); // the cooldown counts down while the menu is open
             if (open) RefreshReset();
             var kb = UnityEngine.InputSystem.Keyboard.current;

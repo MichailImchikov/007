@@ -241,23 +241,31 @@ namespace FPS
         /// <summary>FartSmoke is a retired second version: it behaves exactly like FartBlind and never spawns.</summary>
         public static bool IsFart(AbilityType t) => t == AbilityType.FartBlind || t == AbilityType.FartSmoke;
 
-        /// <summary>Weighted random ability for a pickup; trap returns a disguise of a real one.</summary>
+        /// <summary>Weighted random ability for a pickup from AbilityPool; trap returns a disguise of a real one.</summary>
         public static AbilityType RandomSpawn(out AbilityType shown)
         {
             bool skipCarRace = MatchManager.Instance && CarRace.UsedThisMatch;
             float total = 0f;
             foreach (var kv in map)
             {
+                if (!AbilityPool.IsSelected(kv.Key)) continue;
                 if (skipCarRace && kv.Key == AbilityType.CarRace) continue;
                 total += kv.Value.weight;
             }
+            if (total <= 0f)
+            {
+                shown = AbilityType.None;
+                return AbilityType.None;
+            }
             float r = Random.value * total;
-            AbilityType pick = AbilityType.Grapple;
+            AbilityType pick = AbilityType.None;
             foreach (var kv in map)
             {
+                if (!AbilityPool.IsSelected(kv.Key)) continue;
                 if (skipCarRace && kv.Key == AbilityType.CarRace) continue;
+                pick = kv.Key;
                 r -= kv.Value.weight;
-                if (r <= 0f) { pick = kv.Key; break; }
+                if (r <= 0f) break;
             }
             shown = pick == AbilityType.ChickenTrap ? RandomDisguise() : pick;
             return pick;
@@ -265,17 +273,20 @@ namespace FPS
 
         public static AbilityType RandomDisguise()
         {
-            var real = new[]
+            var pool = new List<AbilityType>();
+            foreach (var kv in map)
             {
-                AbilityType.Grapple, AbilityType.Parry, AbilityType.ButtRocket, AbilityType.Invisibility, AbilityType.Phase, AbilityType.FartBlind,
-                AbilityType.Swap, AbilityType.Shrink, AbilityType.BigHeads, AbilityType.Screamer,
-                AbilityType.Confuse, AbilityType.Launch, AbilityType.TicTacToe, AbilityType.Build, AbilityType.BSOD, AbilityType.Spin, AbilityType.SkyArena,
-                AbilityType.Rewind, AbilityType.Sidearm, AbilityType.Lag, AbilityType.EmptyMag, AbilityType.ShadowClones, AbilityType.LaserEyes, AbilityType.Hyperspeed,
-                AbilityType.PingPong, AbilityType.KnifeFight, AbilityType.Brawl, AbilityType.CarRace, AbilityType.BunnyHop, AbilityType.BombHead,
-                AbilityType.Pinhead, AbilityType.TopDown, AbilityType.BlackHole, AbilityType.PortalBlink, AbilityType.BounceZone,
-                AbilityType.TimeDome, AbilityType.OrbitalBeam, AbilityType.ThunderDash, AbilityType.Roulette, AbilityType.PortalGun
-            };
-            return real[Random.Range(0, real.Length)];
+                if (kv.Key == AbilityType.None || kv.Key == AbilityType.ChickenTrap || kv.Key == AbilityType.FartSmoke) continue;
+                if (AbilityPool.IsSelected(kv.Key)) pool.Add(kv.Key);
+            }
+            if (pool.Count > 0) return pool[Random.Range(0, pool.Count)];
+            var all = AbilityPool.AllSpawnable;
+            for (int i = 0; i < 8; i++)
+            {
+                var c = all[Random.Range(0, all.Length)];
+                if (c != AbilityType.ChickenTrap) return c;
+            }
+            return AbilityType.Grapple;
         }
 
         public static readonly AbilityType[] RoulettePool = BuildRoulettePool();

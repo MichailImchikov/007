@@ -14,19 +14,21 @@ namespace FPS
     /// </summary>
     public static class UIKit
     {
-        // ------------------------------------------------------------------ theme
+        // ------------------------------------------------------------------ theme (Tactical Carbon + Electric Cyan + Combat Coral)
 
-        public static readonly Color Accent = new Color(1f, 0.74f, 0.26f);
-        public static readonly Color AccentDim = new Color(1f, 0.74f, 0.26f, 0.35f);
-        public static readonly Color Bg = new Color(0.045f, 0.05f, 0.06f, 0.94f);
-        public static readonly Color PanelC = new Color(0.085f, 0.095f, 0.11f, 0.985f);
-        public static readonly Color Card = new Color(1f, 1f, 1f, 0.055f);
-        public static readonly Color CardHover = new Color(1f, 1f, 1f, 0.12f);
-        public static readonly Color Line = new Color(1f, 1f, 1f, 0.08f);
-        public static readonly Color TextC = new Color(0.93f, 0.94f, 0.95f);
-        public static readonly Color TextDim = new Color(0.93f, 0.94f, 0.95f, 0.55f);
-        public static readonly Color Good = new Color(0.45f, 0.9f, 0.5f);
-        public static readonly Color Bad = new Color(1f, 0.42f, 0.36f);
+        public static readonly Color Accent = new Color(0.06f, 0.84f, 1f);            // Electric Cyan
+        public static readonly Color AccentDim = new Color(0.06f, 0.84f, 1f, 0.34f);
+        public static readonly Color AccentCool = new Color(1f, 0.38f, 0.18f);        // Tactical Coral-Orange
+        public static readonly Color Bg = new Color(0.03f, 0.042f, 0.062f, 0.96f);
+        public static readonly Color PanelC = new Color(0.055f, 0.072f, 0.102f, 0.98f);
+        public static readonly Color Card = new Color(0.84f, 0.94f, 1f, 0.055f);
+        public static readonly Color CardHover = new Color(0.84f, 0.94f, 1f, 0.12f);
+        public static readonly Color Border = new Color(0.75f, 0.92f, 1f, 0.12f);
+        public static readonly Color Line = new Color(0.75f, 0.92f, 1f, 0.09f);
+        public static readonly Color TextC = new Color(0.95f, 0.97f, 0.99f);
+        public static readonly Color TextDim = new Color(0.76f, 0.84f, 0.92f, 0.64f);
+        public static readonly Color Good = new Color(0.22f, 0.92f, 0.62f);
+        public static readonly Color Bad = new Color(1f, 0.34f, 0.3f);
 
         static Font font, head;
 
@@ -65,6 +67,7 @@ namespace FPS
         // ------------------------------------------------------------------ sprites
 
         static readonly Dictionary<int, Sprite> rounded = new Dictionary<int, Sprite>();
+        static readonly Dictionary<int, Sprite> roundedBorder = new Dictionary<int, Sprite>();
 
         /// <summary>White rounded rectangle, 9-sliced (radius in pixels at 1080p).</summary>
         public static Sprite Rounded(int radius)
@@ -87,6 +90,43 @@ namespace FPS
             s = Sprite.Create(t, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
             rounded[radius] = s;
             return s;
+        }
+
+        /// <summary>Crisp 1.5px rounded outline frame, 9-sliced, for glass borders.</summary>
+        public static Sprite RoundedBorder(int radius)
+        {
+            radius = Mathf.Clamp(radius, 2, 32);
+            if (roundedBorder.TryGetValue(radius, out var s) && s) return s;
+            int size = radius * 2 + 6;
+            var t = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float cx = Mathf.Clamp(x + 0.5f, radius, size - radius), cy = Mathf.Clamp(y + 0.5f, radius, size - radius);
+                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(cx, cy));
+                    float outer = Mathf.Clamp01(radius - d + 0.5f);
+                    float inner = Mathf.Clamp01((radius - 1.45f) - d + 0.5f);
+                    float a = Mathf.Clamp01(outer - inner);
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255));
+                }
+            t.SetPixels32(px); t.Apply();
+            var b = radius + 2;
+            s = Sprite.Create(t, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+            roundedBorder[radius] = s;
+            return s;
+        }
+
+        /// <summary>Adds a subtle 1px rounded glass border around a panel.</summary>
+        public static Image FrameBorder(Transform parent, int radius = 10, Color? c = null)
+        {
+            var img = Rect("Border", parent).gameObject.AddComponent<Image>();
+            img.sprite = RoundedBorder(radius);
+            img.type = Image.Type.Sliced;
+            img.color = c ?? Border;
+            img.raycastTarget = false;
+            Fill(img.rectTransform);
+            return img;
         }
 
         static Texture2D vgrad;
@@ -194,7 +234,7 @@ namespace FPS
 
         public static Button Button(Transform parent, string label, Action onClick, Style style = Style.Normal, int fontSize = 26, bool leftAlign = false)
         {
-            var bg = Panel(parent, label, Color.white, 8);
+            var bg = Panel(parent, label, Color.white, 10);
             var b = bg.gameObject.AddComponent<Button>();
             b.transition = Selectable.Transition.None;
             b.targetGraphic = bg;
@@ -202,14 +242,15 @@ namespace FPS
             var fx = bg.gameObject.AddComponent<UIButtonFx>();
             fx.bg = bg;
             fx.style = style;
+            fx.border = FrameBorder(bg.transform, 10, new Color(1f, 1f, 1f, 0.08f));
             var accent = Solid(bg.transform, "Accent", Accent);
             var art = accent.rectTransform;
-            art.anchorMin = new Vector2(0f, 0.18f); art.anchorMax = new Vector2(0f, 0.82f);
+            art.anchorMin = new Vector2(0f, 0.16f); art.anchorMax = new Vector2(0f, 0.84f);
             art.pivot = new Vector2(0f, 0.5f);
-            art.sizeDelta = new Vector2(4f, 0f); art.anchoredPosition = Vector2.zero;
+            art.sizeDelta = new Vector2(4f, 0f); art.anchoredPosition = new Vector2(2f, 0f);
             fx.accent = accent;
             var t = Label(bg.transform, label, fontSize, leftAlign ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter, null, true);
-            Fill(t.rectTransform, leftAlign ? 26f : 8f, 0f, 8f, 0f);
+            Fill(t.rectTransform, leftAlign ? 26f : 10f, 0f, 10f, 0f);
             t.horizontalOverflow = HorizontalWrapMode.Overflow;
             fx.label = t;
             fx.Refresh(true);
@@ -236,19 +277,20 @@ namespace FPS
 
         public static Text RowLabel(RectTransform row, string label, string hint = null)
         {
-            var bg = Panel(row, "RowBg", Card, 8);
+            var bg = Panel(row, "RowBg", Card, 10);
             Fill(bg.rectTransform);
             bg.raycastTarget = false;
-            var t = Label(row, label, 24, TextAnchor.MiddleLeft);
+            FrameBorder(bg.transform, 10, new Color(1f, 1f, 1f, 0.055f));
+            var t = Label(row, label, 23, TextAnchor.MiddleLeft);
             Span(t.rectTransform, 0f, 0f, 0.46f, 1f);
-            t.rectTransform.offsetMin = new Vector2(22f, 0f);
+            t.rectTransform.offsetMin = new Vector2(20f, 0f);
             if (!string.IsNullOrEmpty(hint))
             {
                 t.alignment = TextAnchor.UpperLeft;
                 t.rectTransform.offsetMax = new Vector2(0f, -10f);
                 var h = Label(row, hint, 17, TextAnchor.LowerLeft, TextDim);
                 Span(h.rectTransform, 0f, 0f, 0.5f, 1f);
-                h.rectTransform.offsetMin = new Vector2(22f, 9f);
+                h.rectTransform.offsetMin = new Vector2(20f, 9f);
             }
             return t;
         }
@@ -451,18 +493,22 @@ namespace FPS
             root = Rect("Modal_" + title, parent);
             Fill(root);
             var dim = root.gameObject.AddComponent<Image>();
-            dim.color = new Color(0.01f, 0.012f, 0.016f, 0.9f);
-            var win = Panel(root, "Window", PanelC, 14).rectTransform;
+            dim.color = new Color(0.008f, 0.012f, 0.02f, 0.88f);
+            var win = Panel(root, "Window", PanelC, 16).rectTransform;
             win.anchorMin = win.anchorMax = win.pivot = new Vector2(0.5f, 0.5f);
             win.sizeDelta = size;
+            FrameBorder(win, 16, new Color(0.88f, 0.94f, 1f, 0.14f));
             var top = Solid(win, "TopLine", Accent).rectTransform;
             top.anchorMin = new Vector2(0f, 1f); top.anchorMax = new Vector2(1f, 1f); top.pivot = new Vector2(0.5f, 1f);
-            top.sizeDelta = new Vector2(-28f, 3f); top.anchoredPosition = Vector2.zero;
-            var t = Label(win, title.ToUpperInvariant(), 38, TextAnchor.MiddleLeft, TextC, true);
+            top.sizeDelta = new Vector2(-32f, 3f); top.anchoredPosition = Vector2.zero;
+            var headSep = Solid(win, "HeaderSep", Line).rectTransform;
+            headSep.anchorMin = new Vector2(0f, 1f); headSep.anchorMax = new Vector2(1f, 1f); headSep.pivot = new Vector2(0.5f, 1f);
+            headSep.sizeDelta = new Vector2(-72f, 1f); headSep.anchoredPosition = new Vector2(0f, -86f);
+            var t = Label(win, title.ToUpperInvariant(), 36, TextAnchor.MiddleLeft, TextC, true, FontStyle.Bold);
             t.rectTransform.anchorMin = new Vector2(0f, 1f); t.rectTransform.anchorMax = new Vector2(1f, 1f); t.rectTransform.pivot = new Vector2(0.5f, 1f);
-            t.rectTransform.sizeDelta = new Vector2(-72f, 80f); t.rectTransform.anchoredPosition = new Vector2(0f, -8f);
+            t.rectTransform.sizeDelta = new Vector2(-72f, 80f); t.rectTransform.anchoredPosition = new Vector2(0f, -6f);
             var body = Rect("Body", win);
-            Fill(body, 36f, 28f, 36f, 96f);
+            Fill(body, 36f, 28f, 36f, 98f);
             return body;
         }
 
@@ -496,11 +542,12 @@ namespace FPS
     /// <summary>Hover / press / selected animation for <see cref="UIKit.Button"/>.</summary>
     public class UIButtonFx : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler
     {
-        public Image bg, accent;
+        public Image bg, accent, border;
         public Text label;
         public UIKit.Style style;
         bool hover, down, selected;
         float h; // 0..1 animated hover
+        float press; // 0..1 animated press
         Vector2? labelBase;
         Selectable sel;
 
@@ -511,38 +558,56 @@ namespace FPS
         public void OnPointerExit(PointerEventData e) { hover = false; down = false; }
         public void OnPointerDown(PointerEventData e) => down = true;
         public void OnPointerUp(PointerEventData e) => down = false;
-        void OnDisable() { hover = down = false; h = 0f; Refresh(true); }
+        void OnDisable() { hover = down = false; h = press = 0f; Refresh(true); }
 
         bool Interactable => !sel || sel.interactable;
 
         void Update()
         {
             float target = Interactable && (hover || selected) ? 1f : 0f;
-            if (Mathf.Abs(h - target) > 0.001f || down)
+            float pTarget = Interactable && down ? 1f : 0f;
+            if (Mathf.Abs(h - target) > 0.001f || Mathf.Abs(press - pTarget) > 0.001f)
             {
-                h = Mathf.MoveTowards(h, target, Time.unscaledDeltaTime * 9f);
+                h = Mathf.MoveTowards(h, target, Time.unscaledDeltaTime * 10f);
+                press = Mathf.MoveTowards(press, pTarget, Time.unscaledDeltaTime * 16f);
                 Refresh(false);
             }
         }
 
         public void Refresh(bool instant)
         {
-            if (instant) h = selected ? 1f : 0f;
+            if (instant) { h = selected ? 1f : 0f; press = 0f; }
             if (!bg) return;
             bool on = Interactable;
             Color baseC, hoverC;
             switch (style)
             {
-                case UIKit.Style.Primary: baseC = new Color(1f, 0.74f, 0.26f, 0.88f); hoverC = new Color(1f, 0.82f, 0.4f, 1f); break;
-                case UIKit.Style.Ghost: baseC = new Color(1f, 1f, 1f, 0f); hoverC = new Color(1f, 1f, 1f, 0.1f); break;
-                case UIKit.Style.Danger: baseC = new Color(0.8f, 0.25f, 0.2f, 0.25f); hoverC = new Color(0.9f, 0.3f, 0.25f, 0.55f); break;
-                default: baseC = new Color(1f, 1f, 1f, 0.06f); hoverC = new Color(1f, 1f, 1f, 0.13f); break;
+                case UIKit.Style.Primary: baseC = new Color(1f, 0.36f, 0.16f, 0.95f); hoverC = new Color(1f, 0.48f, 0.24f, 1f); break;
+                case UIKit.Style.Ghost: baseC = new Color(1f, 1f, 1f, 0f); hoverC = new Color(0.75f, 0.94f, 1f, 0.1f); break;
+                case UIKit.Style.Danger: baseC = new Color(0.9f, 0.22f, 0.22f, 0.22f); hoverC = new Color(1f, 0.28f, 0.26f, 0.54f); break;
+                default: baseC = new Color(0.82f, 0.94f, 1f, 0.055f); hoverC = new Color(0.82f, 0.94f, 1f, 0.135f); break;
             }
-            if (selected && style == UIKit.Style.Ghost) hoverC = new Color(1f, 0.74f, 0.26f, 0.22f);
+            if (selected && style == UIKit.Style.Ghost) hoverC = new Color(0.06f, 0.84f, 1f, 0.2f);
             Color c = Color.Lerp(baseC, hoverC, h);
-            if (down && on) c *= 0.85f;
+            if (press > 0.01f && on) c *= Mathf.Lerp(1f, 0.86f, press);
             if (!on) c.a *= 0.4f;
             bg.color = c;
+            transform.localScale = Vector3.one * Mathf.Lerp(1f, 0.985f, press);
+            if (border)
+            {
+                bool showBorder = style != UIKit.Style.Ghost || selected || h > 0.05f;
+                border.enabled = showBorder;
+                if (showBorder)
+                {
+                    Color bc = style == UIKit.Style.Primary
+                        ? new Color(1f, 0.78f, 0.6f, Mathf.Lerp(0.4f, 0.85f, h))
+                        : selected
+                            ? new Color(UIKit.Accent.r, UIKit.Accent.g, UIKit.Accent.b, 0.65f)
+                            : new Color(0.78f, 0.94f, 1f, Mathf.Lerp(style == UIKit.Style.Ghost ? 0f : 0.09f, 0.28f, h));
+                    if (!on) bc.a *= 0.35f;
+                    border.color = bc;
+                }
+            }
             if (accent)
             {
                 accent.enabled = style != UIKit.Style.Primary;
@@ -552,7 +617,7 @@ namespace FPS
             }
             if (label)
             {
-                Color tc = style == UIKit.Style.Primary ? new Color(0.08f, 0.07f, 0.05f) : Color.Lerp(UIKit.TextC * new Color(1, 1, 1, 0.85f), selected ? UIKit.Accent : Color.white, h);
+                Color tc = style == UIKit.Style.Primary ? Color.white : Color.Lerp(UIKit.TextC * new Color(1, 1, 1, 0.88f), selected ? UIKit.Accent : Color.white, h);
                 if (!on) tc.a *= 0.35f;
                 label.color = tc;
                 if (label.alignment == TextAnchor.MiddleLeft)

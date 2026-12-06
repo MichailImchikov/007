@@ -49,7 +49,7 @@ namespace FPS
         void Awake()
         {
             Instance = this;
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            font = UIKit.Head;
             canvas = gameObject.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 20;
@@ -149,40 +149,52 @@ namespace FPS
                 img.color = new Color(1f, 1f, 1f, 0f);
             }
 
-            // ---- prompt
-            var pr = Rect("Prompt", transform, new Vector2(0.5f, 0.5f), new Vector2(0f, -90f), new Vector2(600f, 50f));
+            // ---- prompt (rounded glass pill)
+            var pr = Rect("Prompt", transform, new Vector2(0.5f, 0.5f), new Vector2(0f, -96f), new Vector2(540f, 52f));
             promptGroup = pr.gameObject.AddComponent<CanvasGroup>();
             promptGroup.alpha = 0f; promptGroup.blocksRaycasts = false;
-            var bg = pr.gameObject.AddComponent<Image>(); bg.color = new Color(0f, 0f, 0f, 0.45f); bg.raycastTarget = false;
-            promptText = Label("PromptText", pr, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(600f, 50f), 26, TextAnchor.MiddleCenter);
+            var bg = pr.gameObject.AddComponent<Image>();
+            bg.sprite = UIKit.Rounded(10); bg.type = Image.Type.Sliced;
+            bg.color = new Color(0.045f, 0.06f, 0.082f, 0.84f); bg.raycastTarget = false;
+            UIKit.FrameBorder(pr, 10, UIKit.AccentDim);
+            promptText = Label("PromptText", pr, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(520f, 52f), 24, TextAnchor.MiddleCenter);
             promptText.fontStyle = FontStyle.Bold;
 
-            // ---- weapon panel (bottom right): soft dark plate with an accent edge
-            var plate = Rect("WeaponPlate", transform, new Vector2(1f, 0f), new Vector2(-24f, 24f), new Vector2(470f, 226f));
-            plate.pivot = new Vector2(1f, 0f); plate.anchoredPosition = new Vector2(-24f, 24f);
-            var praw = plate.gameObject.AddComponent<RawImage>();
-            praw.texture = PlateTexture(); praw.raycastTarget = false;
-            var edge = Rect("Edge", plate, new Vector2(1f, 0f), Vector2.zero, new Vector2(3f, 150f));
-            edge.pivot = new Vector2(1f, 0f);
-            var eimg = edge.gameObject.AddComponent<Image>(); eimg.color = new Color(1f, 0.74f, 0.26f, 0.85f); eimg.raycastTarget = false;
-            ammoText = Label("Ammo", transform, new Vector2(1f, 0f), new Vector2(-150f, 48f), new Vector2(200f, 80f), 64, TextAnchor.LowerRight);
-            ammoText.fontStyle = FontStyle.Bold;
-            reserveText = Label("Reserve", transform, new Vector2(1f, 0f), new Vector2(-50f, 56f), new Vector2(100f, 40f), 30, TextAnchor.LowerRight);
-            reserveText.color = new Color(1f, 1f, 1f, 0.65f);
-            weaponText = Label("Weapon", transform, new Vector2(1f, 0f), new Vector2(-50f, 128f), new Vector2(400f, 34f), 28, TextAnchor.LowerRight);
+            // ---- compact horizontal combat weapon dock (bottom-right)
+            var plate = Rect("WeaponPlate", transform, new Vector2(1f, 0f), new Vector2(-28f, 24f), new Vector2(468f, 128f));
+            plate.pivot = new Vector2(1f, 0f); plate.anchoredPosition = new Vector2(-28f, 24f);
+            var pimg = plate.gameObject.AddComponent<Image>();
+            pimg.sprite = UIKit.Rounded(12); pimg.type = Image.Type.Sliced;
+            pimg.color = new Color(0.032f, 0.046f, 0.068f, 0.84f); pimg.raycastTarget = false;
+            UIKit.FrameBorder(plate, 12, new Color(0.06f, 0.84f, 1f, 0.24f));
+            var edge = Rect("Edge", plate, new Vector2(1f, 0.5f), new Vector2(-2f, 0f), new Vector2(4f, 92f));
+            edge.pivot = new Vector2(1f, 0.5f);
+            var eimg = edge.gameObject.AddComponent<Image>(); eimg.color = UIKit.AccentCool; eimg.raycastTarget = false;
+            var div = Rect("Divider", plate, new Vector2(1f, 0.5f), new Vector2(-178f, 0f), new Vector2(1f, 88f));
+            div.pivot = new Vector2(0.5f, 0.5f);
+            var dimg = div.gameObject.AddComponent<Image>(); dimg.color = UIKit.Line; dimg.raycastTarget = false;
+
+            // Left half of dock: weapon info, mode, slots, grenades, hammer
+            weaponText = Label("Weapon", plate, new Vector2(0f, 1f), new Vector2(18f, -12f), new Vector2(265f, 32f), 25, TextAnchor.UpperLeft);
             weaponText.fontStyle = FontStyle.Bold;
-            modeText = Label("Mode", transform, new Vector2(1f, 0f), new Vector2(-50f, 160f), new Vector2(300f, 26f), 18, TextAnchor.LowerRight);
-            modeText.color = new Color(1f, 1f, 1f, 0.7f);
-            slotsText = Label("Slots", transform, new Vector2(1f, 0f), new Vector2(-50f, 190f), new Vector2(500f, 26f), 18, TextAnchor.LowerRight);
-            slotsText.color = new Color(1f, 1f, 1f, 0.6f);
-            grenadeText = Label("Grenades", transform, new Vector2(1f, 0f), new Vector2(-50f, 218f), new Vector2(300f, 26f), 20, TextAnchor.LowerRight);
-            grenadeText.color = new Color(0.75f, 1f, 0.6f, 0.9f);
-            hammerText = Label("Hammer", transform, new Vector2(1f, 0f), new Vector2(-50f, 246f), new Vector2(360f, 26f), 20, TextAnchor.LowerRight);
+            modeText = Label("Mode", plate, new Vector2(0f, 1f), new Vector2(18f, -42f), new Vector2(130f, 22f), 15, TextAnchor.UpperLeft);
+            modeText.color = UIKit.Accent;
+            slotsText = Label("Slots", plate, new Vector2(0f, 1f), new Vector2(18f, -64f), new Vector2(268f, 22f), 15, TextAnchor.UpperLeft);
+            slotsText.color = new Color(0.84f, 0.9f, 0.96f, 0.62f);
+            grenadeText = Label("Grenades", plate, new Vector2(0f, 0f), new Vector2(18f, 12f), new Vector2(160f, 24f), 16, TextAnchor.LowerLeft);
+            grenadeText.color = UIKit.Good;
+            hammerText = Label("Hammer", plate, new Vector2(0f, 1f), new Vector2(126f, -42f), new Vector2(158f, 22f), 15, TextAnchor.UpperLeft);
             hammerText.fontStyle = FontStyle.Bold;
             hammerText.enabled = false;
 
-            fpsText = Label("Fps", transform, new Vector2(0f, 1f), new Vector2(16f, -12f), new Vector2(200f, 26f), 18, TextAnchor.UpperLeft);
-            fpsText.color = new Color(0.6f, 1f, 0.6f, 0.85f);
+            // Right half of dock: huge bold ammo + reserve
+            ammoText = Label("Ammo", plate, new Vector2(1f, 0.5f), new Vector2(-84f, 4f), new Vector2(110f, 74f), 58, TextAnchor.MiddleRight);
+            ammoText.fontStyle = FontStyle.Bold;
+            reserveText = Label("Reserve", plate, new Vector2(1f, 0.5f), new Vector2(-18f, -6f), new Vector2(72f, 36f), 24, TextAnchor.MiddleRight);
+            reserveText.color = new Color(0.82f, 0.9f, 0.96f, 0.65f);
+
+            fpsText = Label("Fps", transform, new Vector2(0f, 1f), new Vector2(26f, -266f), new Vector2(200f, 24f), 16, TextAnchor.UpperLeft);
+            fpsText.color = new Color(0.45f, 0.95f, 0.72f, 0.85f);
             sprintText = Label("Sprint", transform, new Vector2(0.5f, 0f), new Vector2(0f, 74f), new Vector2(300f, 26f), 18, TextAnchor.LowerCenter);
             sprintText.color = new Color(1f, 0.74f, 0.26f, 0.9f);
             sprintText.fontStyle = FontStyle.Bold;

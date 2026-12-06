@@ -193,6 +193,7 @@ namespace FPS
             if (Net.IsClient) yield break; // the host spawns pickups and tells us
             if (DroneMode.Active) yield break; // drone war: the drone is the only ability
             if (!MatchManager.Instance) { BuildStand(); yield break; } // shooting range: every ability on a stand
+            if (!AbilityPool.AnySelected) yield break; // "Чистый шутер": no abilities selected
             for (int i = 0; i < count; i++) SpawnOne();
         }
 
@@ -242,6 +243,7 @@ namespace FPS
 
         void SpawnOne()
         {
+            if (!AbilityPool.AnySelected) return;
             active.RemoveAll(a => !a);
             if (active.Count >= count) return;
             for (int attempt = 0; attempt < 90; attempt++)
@@ -255,6 +257,7 @@ namespace FPS
                 if (!Reachable(p)) continue; // never on roofs / containers / shelves you can't get to
                 if (!ok && attempt < 75) continue;
                 var type = AbilityDB.RandomSpawn(out var shown);
+                if (type == AbilityType.None) return;
                 var pk = AbilityPickup.Create(p + Vector3.up * 0.02f, type, shown);
                 active.Add(pk);
                 NetGame.PickupSpawned(pk);

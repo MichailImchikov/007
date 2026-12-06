@@ -84,11 +84,23 @@ namespace FPS
                 i => { if (NetMaps.Length == 0 || NetMaps[netMap].scene != WorldDestruction.HouseSceneName) MatchSettings.destructibleWorld = i == 1; },
                 i => (NetMaps.Length > 0 && NetMaps[netMap].scene == WorldDestruction.HouseSceneName) ? "Вкл (карта)" : (i == 1 ? "Вкл" : "Выкл"));
 
+            var abRow = UIKit.Row(list, 58f);
+            UIKit.RowLabel(abRow, "Способности");
+            Button abBtn = null;
+            abBtn = UIKit.Button(abRow, AbilityPool.SummaryText() + "  ›", () => AbilitySelectPanel.Open(canvasRoot, null, () => { if (abBtn) UIKit.LabelOf(abBtn).text = AbilityPool.SummaryText() + "  ›"; }), UIKit.Style.Normal, 19);
+            UIKit.Span((RectTransform)abBtn.transform, 0.42f, 0.12f, 1f, 0.88f);
+            ((RectTransform)abBtn.transform).offsetMax = new Vector2(-12f, 0f);
+
             info = UIKit.Label(body, HostInfo(), 20, TextAnchor.MiddleLeft, UIKit.TextDim);
             info.rectTransform.anchorMin = Vector2.zero; info.rectTransform.anchorMax = new Vector2(1f, 0f); info.rectTransform.pivot = Vector2.zero;
             info.rectTransform.sizeDelta = new Vector2(0f, 70f); info.rectTransform.anchoredPosition = new Vector2(0f, 74f);
 
-            var start = UIKit.Button(body, "Запустить", () => { SaveNick(nick); panel.Close(); StartHosting(); }, UIKit.Style.Primary, 26);
+            var start = UIKit.Button(body, "Запустить", () =>
+            {
+                SaveNick(nick);
+                if (NetModes[netMode] == GameMode.Drones) { panel.Close(); StartHosting(); }
+                else AbilitySelectPanel.Open(canvasRoot, () => { panel.Close(); StartHosting(); }, () => { if (abBtn) UIKit.LabelOf(abBtn).text = AbilityPool.SummaryText() + "  ›"; });
+            }, UIKit.Style.Primary, 26);
             var srt = (RectTransform)start.transform;
             srt.anchorMin = srt.anchorMax = srt.pivot = new Vector2(1f, 0f);
             srt.sizeDelta = new Vector2(300f, 60f); srt.anchoredPosition = Vector2.zero;

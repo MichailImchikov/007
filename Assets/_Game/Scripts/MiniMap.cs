@@ -83,7 +83,7 @@ namespace FPS
         void Awake()
         {
             Instance = this;
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            font = UIKit.Head;
             var tex = Texture2D.whiteTexture;
             white = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
             circle = MakeDisc(false);
@@ -121,12 +121,14 @@ namespace FPS
             scaler.referenceResolution = new Vector2(1920, 1080);
             scaler.matchWidthOrHeight = 0.5f;
 
-            // bottom-left, under the health bar (which sits 250 px up)
-            var frame = Box("Frame", transform, Vector2.zero, new Vector2(26f + ViewSize * 0.5f, 12f + ViewSize * 0.5f), new Vector2(ViewSize + 6f, ViewSize + 6f));
+            // top-left tactical radar (classic competitive FPS placement)
+            var frame = Box("Frame", transform, new Vector2(0f, 1f), new Vector2(24f + ViewSize * 0.5f, -(20f + ViewSize * 0.5f)), new Vector2(ViewSize + 8f, ViewSize + 8f));
             group = frame.gameObject.AddComponent<CanvasGroup>();
             group.alpha = 0f;
             group.blocksRaycasts = false;
-            Img(frame, new Color(0f, 0f, 0f, 0.5f));
+            var fimg = Img(frame, new Color(0.03f, 0.045f, 0.068f, 0.88f));
+            fimg.sprite = UIKit.Rounded(12); fimg.type = Image.Type.Sliced;
+            UIKit.FrameBorder(frame, 12, new Color(0.06f, 0.84f, 1f, 0.32f));
             var view = Box("View", frame, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(ViewSize, ViewSize));
             view.gameObject.AddComponent<RectMask2D>();
             Img(view, Bg);

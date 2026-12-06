@@ -39,7 +39,7 @@ namespace FPS
         void Awake()
         {
             Instance = this;
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            font = UIKit.Head;
             canvas = gameObject.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 15;
@@ -118,36 +118,60 @@ namespace FPS
             var full = Vector2.zero; var one = Vector2.one; var c = new Vector2(0.5f, 0.5f);
             vignette = Img(Rect("DamageVignette", transform, full, one, c, Vector2.zero, Vector2.zero), new Color(0.8f, 0.05f, 0.02f, 0f), VignetteTex());
 
-            // health
-            var hp = Rect("Health", transform, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(40f, 250f), new Vector2(320f, 18f));
-            healthBack = Img(hp, new Color(0f, 0f, 0f, 0.5f));
-            var fill = Rect("Fill", hp, Vector2.zero, new Vector2(1f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
-            fill.offsetMin = new Vector2(3f, 3f); fill.offsetMax = new Vector2(-3f, -3f);
-            healthFill = Img(fill, new Color(0.9f, 0.95f, 0.9f, 0.95f));
-            healthText = Txt(Rect("HP", hp, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 0f), new Vector2(0f, 6f), new Vector2(200f, 40f)), 34, TextAnchor.LowerLeft, Color.white, true);
-            protectImg = Img(Rect("Protect", hp, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f), new Vector2(0f, 8f), new Vector2(120f, 24f)), new Color(0.3f, 0.7f, 1f, 0f));
+            // bottom-left horizontal vitals strip (paired symmetrically with bottom-right weapon dock)
+            var hpCard = Rect("HealthCard", transform, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(28f, 24f), new Vector2(360f, 76f));
+            var hpCardImg = Img(hpCard, new Color(0.032f, 0.046f, 0.068f, 0.84f));
+            hpCardImg.sprite = UIKit.Rounded(12); hpCardImg.type = Image.Type.Sliced;
+            UIKit.FrameBorder(hpCard, 12, new Color(0.06f, 0.84f, 1f, 0.24f));
+            var hpAccent = UIKit.Solid(hpCard, "LeftBar", UIKit.Accent).rectTransform;
+            hpAccent.anchorMin = new Vector2(0f, 0.18f); hpAccent.anchorMax = new Vector2(0f, 0.82f); hpAccent.pivot = new Vector2(0f, 0.5f);
+            hpAccent.sizeDelta = new Vector2(4f, 0f); hpAccent.anchoredPosition = new Vector2(2f, 0f);
 
-            // match info
-            timerText = Txt(Rect("Timer", transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(300f, 50f)), 40, TextAnchor.UpperCenter, Color.white, true);
-            scoreText = Txt(Rect("Score", transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -68f), new Vector2(700f, 30f)), 20, TextAnchor.UpperCenter, new Color(1f, 1f, 1f, 0.85f));
-            feedRoot = Rect("KillFeed", transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-40f, -80f), new Vector2(600f, 300f));
+            healthText = Txt(Rect("HP", hpCard, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 2f), new Vector2(96f, 52f)), 42, TextAnchor.MiddleLeft, Color.white, true);
+            var hpLbl = Txt(Rect("HPLbl", hpCard, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(118f, -12f), new Vector2(120f, 22f)), 14, TextAnchor.UpperLeft, UIKit.Accent, true);
+            hpLbl.text = "ЗДОРОВЬЕ";
+            var hp = Rect("Health", hpCard, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(52f, 18f), new Vector2(-136f, 16f));
+            healthBack = Img(hp, new Color(1f, 1f, 1f, 0.12f));
+            healthBack.sprite = UIKit.Rounded(5); healthBack.type = Image.Type.Sliced;
+            var fill = Rect("Fill", hp, Vector2.zero, new Vector2(1f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
+            fill.offsetMin = new Vector2(2f, 2f); fill.offsetMax = new Vector2(-2f, -2f);
+            healthFill = Img(fill, new Color(0.18f, 0.92f, 0.72f, 0.96f));
+            healthFill.sprite = UIKit.Rounded(4); healthFill.type = Image.Type.Sliced;
+            protectImg = Img(Rect("Protect", hpCard, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f), new Vector2(0f, 6f), new Vector2(110f, 18f)), new Color(0.3f, 0.85f, 1f, 0f));
+
+            // match info pill (top-center)
+            var topBar = Rect("TopMatchBar", transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(540f, 78f));
+            var topImg = Img(topBar, new Color(0.045f, 0.058f, 0.078f, 0.74f));
+            topImg.sprite = UIKit.Rounded(12); topImg.type = Image.Type.Sliced;
+            UIKit.FrameBorder(topBar, 12, new Color(0.88f, 0.94f, 1f, 0.13f));
+            var topAcc = UIKit.Solid(topBar, "TopAccent", UIKit.Accent).rectTransform;
+            topAcc.anchorMin = new Vector2(0.25f, 1f); topAcc.anchorMax = new Vector2(0.75f, 1f); topAcc.pivot = new Vector2(0.5f, 1f);
+            topAcc.sizeDelta = new Vector2(0f, 2f); topAcc.anchoredPosition = Vector2.zero;
+            timerText = Txt(Rect("Timer", topBar, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(300f, 44f)), 36, TextAnchor.UpperCenter, Color.white, true);
+            scoreText = Txt(Rect("Score", topBar, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(510f, 26f)), 18, TextAnchor.LowerCenter, new Color(0.9f, 0.94f, 0.98f, 0.85f));
+            feedRoot = Rect("KillFeed", transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-36f, -80f), new Vector2(600f, 300f));
 
             // death screen
             var death = Rect("Death", transform, full, one, c, Vector2.zero, Vector2.zero);
             deathGroup = death.gameObject.AddComponent<CanvasGroup>(); deathGroup.alpha = 0f; deathGroup.blocksRaycasts = false;
-            deathOverlay = Img(death, new Color(0.15f, 0f, 0f, 0.45f));
-            deathTitle = Txt(Rect("Title", death, c, c, c, new Vector2(0f, 80f), new Vector2(900f, 90f)), 72, TextAnchor.MiddleCenter, new Color(1f, 0.3f, 0.25f), true);
+            deathOverlay = Img(death, new Color(0.12f, 0.01f, 0.015f, 0.52f));
+            deathTitle = Txt(Rect("Title", death, c, c, c, new Vector2(0f, 80f), new Vector2(900f, 90f)), 72, TextAnchor.MiddleCenter, new Color(1f, 0.34f, 0.28f), true);
             deathTitle.text = "ВЫ УБИТЫ";
             deathSub = Txt(Rect("Sub", death, c, c, c, new Vector2(0f, 10f), new Vector2(900f, 60f)), 28, TextAnchor.MiddleCenter, Color.white);
 
-            // scoreboard
-            board = Rect("Scoreboard", transform, c, c, c, Vector2.zero, new Vector2(760f, 620f));
+            // scoreboard (rounded obsidian glass)
+            board = Rect("Scoreboard", transform, c, c, c, Vector2.zero, new Vector2(780f, 620f));
             boardGroup = board.gameObject.AddComponent<CanvasGroup>(); boardGroup.alpha = 0f; boardGroup.blocksRaycasts = false;
-            Img(board, new Color(0.03f, 0.04f, 0.05f, 0.82f));
-            boardTitle = Txt(Rect("Title", board, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(700f, 50f)), 34, TextAnchor.UpperCenter, Color.white, true);
-            boardText = Txt(Rect("Names", board, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(50f, -90f), new Vector2(400f, 520f)), 26, TextAnchor.UpperLeft, Color.white);
-            boardKills = Txt(Rect("Kills", board, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(520f, -90f), new Vector2(140f, 520f)), 26, TextAnchor.UpperCenter, Color.white);
-            boardDeaths = Txt(Rect("Deaths", board, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(650f, -90f), new Vector2(140f, 520f)), 26, TextAnchor.UpperCenter, Color.white);
+            var boardImg = Img(board, UIKit.PanelC);
+            boardImg.sprite = UIKit.Rounded(16); boardImg.type = Image.Type.Sliced;
+            UIKit.FrameBorder(board, 16, new Color(0.88f, 0.94f, 1f, 0.16f));
+            var bTop = UIKit.Solid(board, "TopLine", UIKit.Accent).rectTransform;
+            bTop.anchorMin = new Vector2(0f, 1f); bTop.anchorMax = new Vector2(1f, 1f); bTop.pivot = new Vector2(0.5f, 1f);
+            bTop.sizeDelta = new Vector2(-36f, 3f); bTop.anchoredPosition = Vector2.zero;
+            boardTitle = Txt(Rect("Title", board, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -22f), new Vector2(720f, 50f)), 32, TextAnchor.UpperCenter, Color.white, true);
+            boardText = Txt(Rect("Names", board, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(50f, -92f), new Vector2(400f, 510f)), 24, TextAnchor.UpperLeft, Color.white);
+            boardKills = Txt(Rect("Kills", board, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(530f, -92f), new Vector2(140f, 510f)), 24, TextAnchor.UpperCenter, Color.white);
+            boardDeaths = Txt(Rect("Deaths", board, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(665f, -92f), new Vector2(140f, 510f)), 24, TextAnchor.UpperCenter, Color.white);
             boardText.lineSpacing = boardKills.lineSpacing = boardDeaths.lineSpacing = 1.25f;
 
             // end of match

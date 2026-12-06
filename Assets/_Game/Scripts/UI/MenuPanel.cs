@@ -21,6 +21,10 @@ namespace FPS
         /// <summary>Return true to swallow Esc (e.g. cancel key rebinding instead of closing).</summary>
         public Func<bool> onEscape;
 
+        CanvasGroup cg;
+        RectTransform winRT;
+        float openT;
+
         void OnEnable() { if (!open.Contains(this)) open.Add(this); }
         void OnDisable() => open.Remove(this);
 
@@ -31,6 +35,13 @@ namespace FPS
 
         void Update()
         {
+            if (openT < 1f)
+            {
+                openT = Mathf.MoveTowards(openT, 1f, Time.unscaledDeltaTime * 7.5f);
+                float e = 1f - (1f - openT) * (1f - openT);
+                if (cg) cg.alpha = e;
+                if (winRT) winRT.localScale = Vector3.one * Mathf.Lerp(0.955f, 1f, e);
+            }
             onUpdate?.Invoke();
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame && !EscUsedThisFrame && open.Count > 0 && open[open.Count - 1] == this)
@@ -55,12 +66,16 @@ namespace FPS
             body = UIKit.Modal(canvas, title, size, out var root);
             root.SetAsLastSibling();
             var p = root.gameObject.AddComponent<MenuPanel>();
+            p.cg = root.gameObject.AddComponent<CanvasGroup>();
+            p.cg.alpha = 0f;
+            p.winRT = (RectTransform)root.GetChild(0);
+            p.winRT.localScale = Vector3.one * 0.955f;
             // close button (×) in the corner
-            var x = UIKit.Button(root.GetChild(0), "×", () => p.Close(), UIKit.Style.Ghost, 46);
+            var x = UIKit.Button(p.winRT, "×", () => p.Close(), UIKit.Style.Ghost, 42);
             var xr = (RectTransform)x.transform;
             xr.anchorMin = xr.anchorMax = xr.pivot = new Vector2(1f, 1f);
-            xr.sizeDelta = new Vector2(64f, 64f);
-            xr.anchoredPosition = new Vector2(-14f, -14f);
+            xr.sizeDelta = new Vector2(56f, 56f);
+            xr.anchoredPosition = new Vector2(-18f, -16f);
             return p;
         }
     }
