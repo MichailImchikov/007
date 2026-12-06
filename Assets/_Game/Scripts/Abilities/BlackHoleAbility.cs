@@ -21,12 +21,16 @@ namespace FPS
         ParticleSystem vortexParticles;
         Light glow;
 
+        const float CoreTouchRadius = 1.15f;
+
         readonly RaycastHit[] hits = new RaycastHit[12];
         static readonly Collider[] sharedCols = new Collider[512];
         readonly HashSet<CombatBot> pulledBots = new HashSet<CombatBot>();
         readonly Dictionary<Rigidbody, bool> grabbedBodies = new Dictionary<Rigidbody, bool>();
         readonly List<Rigidbody> rbCleanup = new List<Rigidbody>();
         readonly List<GameObject> rippedShards = new List<GameObject>();
+        readonly List<Combatant> combatantBuf = new List<Combatant>();
+        readonly List<Destructible> destBuf = new List<Destructible>();
 
         static Material coreMat, diskPrimaryMat, diskSecondaryMat, haloMat, vortexParticleMat;
 
@@ -368,20 +372,40 @@ namespace FPS
             }
         }
 
+        static float DistancePointToSegment(Vector3 p, Vector3 a, Vector3 b)
+        {
+            Vector3 ab = b - a;
+            float lenSq = ab.sqrMagnitude;
+            if (lenSq < 1e-5f) return Vector3.Distance(p, a);
+            float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / lenSq);
+            return Vector3.Distance(p, a + ab * t);
+        }
+
+        static bool HasCombatantInParent(Transform t)
+        {
+            while (t)
+            {
+                if (t.TryGetComponent<Combatant>(out _)) return true;
+                t = t.parent;
+            }
+            return false;
+        }
+
         void UpdatePullAndDamage(float dt)
         {
             Vector3 center = transform.position;
             bool doDamage = false;
             tickT -= dt;
-            if (tickT <= 0f) { tickT = 0.45f; doDamage = true; }
+            if (tickT <= 0f) { tickT = 0.35f; doDamage = true; }
             bool doNet = false;
             netT -= dt;
             if (netT <= 0f) { netT = 0.15f; doNet = true; }
 
-            var list = new List<Combatant>(Combatant.All);
-            for (int i = 0; i < list.Count; i++)
+            combatantBuf.Clear();
+            foreach (var item in Combatant.All) combatantBuf.Add(item);
+            for (int i = 0; i < combatantBuf.Count; i++)
             {
-                var c = list[i];
+                var c = combatantBuf[i];
                 if (!c || !c.alive || c == caster || (caster && !caster.IsEnemyOf(c))) continue;
                 if (MiniGames.Busy(c) || KnifeDuel.InDuel(c)) continue;
                 if (c.abilities && c.abilities.Phasing) continue;
@@ -393,36 +417,44 @@ namespace FPS
                 float falloff = 1f - dist / radius;
                 Vector3 radial = toCore / dist;
                 Vector3 tangent = Vector3.Cross(Vector3.up, radial).normalized;
-                Vector3 pullDir = (radial * 1.15f + tangent * 0.55f).normalized;
+                Vector3 pullDir = (radial * 1.45f + tangent * 0.32f).normalized;
 
                 if (c.isPlayer && c.abilities && c.abilities.Motor)
                 {
                     var m = c.abilities.Motor;
                     if (m.IsPulled) m.StopPull();
-                    float str = Mathf.Lerp(10f, 24f, falloff);
+                    float str = Mathf.Lerp(13f, 28f, falloff);
                     m.AddImpulse(pullDir * (str * dt));
-                    var pcam = c.GetComponent<PlayerCamera>();
-                    if (pcam) pcam.Shake(0.16f * falloff);
+                    if (c.TryGetComponent<PlayerCamera>(out var pcam)) pcam.Shake(0.16f * falloff);
                 }
                 else if (c.remote && doNet && caster && caster.abilities)
                 {
-                    Vector3 imp = pullDir * (Mathf.Lerp(9f, 20f, falloff) * 0.15f);
+                    Vector3 imp = pullDir * (Mathf.Lerp(11f, 24f, falloff) * 0.15f);
                     caster.abilities.SendBlackHolePull(c, imp);
                 }
                 else
                 {
-                    var cb = c.GetComponent<CombatBot>();
-                    var tb = c.GetComponent<TrainingBot>();
+                    c.TryGetComponent<CombatBot>(out var cb);
+                    c.TryGetComponent<TrainingBot>(out var tb);
                     if (cb || tb)
                     {
-                        float pullSpeed = Mathf.Lerp(4.2f, 9.2f, falloff);
+                        float pullSpeed = Mathf.Lerp(6f, 13.5f, falloff);
                         Vector3 step = pullDir * (pullSpeed * dt);
                         Vector3 next = c.transform.position + step;
-                        if (dist < 1.25f) next = Vector3.Lerp(c.transform.position, center - Vector3.up * 0.85f, 4f * dt);
+                        if (dist < 1.35f) next = Vector3.Lerp(c.transform.position, center - Vector3.up * 0.75f, 5.5f * dt);
                         if (!Physics.Linecast(c.Chest, next + Vector3.up * 0.9f, out RaycastHit block, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                             || block.collider.transform.IsChildOf(c.transform))
                         {
                             c.transform.position = next;
+                        }
+                        else
+                        {
+                            Vector3 liftNext = c.transform.position + new Vector3(step.x, Mathf.Max(step.y, 1.8f * dt), step.z);
+                            if (!Physics.Linecast(c.Chest + Vector3.up * 0.25f, liftNext + Vector3.up * 0.9f, out RaycastHit liftBlock, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                                || liftBlock.collider.transform.IsChildOf(c.transform))
+                            {
+                                c.transform.position = liftNext;
+                            }
                         }
                         if (cb && !pulledBots.Contains(cb))
                         {
@@ -434,24 +466,30 @@ namespace FPS
                     }
                 }
 
-                if (doDamage && dist < 3.6f && !PinheadMode.Active)
+                // Damage is applied ONLY when the combatant physically touches the black hole core
+                Vector3 feet = c.transform.position + Vector3.up * 0.2f;
+                float touchDist = DistancePointToSegment(center, feet, c.Head);
+                if (doDamage && touchDist <= CoreTouchRadius && !PinheadMode.Active)
                 {
-                    var d = c.GetComponent<IDamageable>();
-                    if (d != null)
+                    if (c.TryGetComponent<IDamageable>(out var d))
                     {
                         var res = d.TakeDamage(new DamageInfo
                         {
-                            amount = 6f,
+                            amount = 10f,
                             point = c.Chest,
                             normal = -radial,
                             direction = radial,
                             attacker = caster,
                             weapon = AbilityDB.BlackHoleWeapon
                         });
-                        if (res.applied && caster && caster.isPlayer && HUD.Instance)
+                        if (res.applied)
                         {
-                            HUD.Instance.ShowHitmarker(res.killed, false);
-                            HUD.Instance.RegisterHit(res.killed);
+                            FX.Ensure().SparkBurst(c.Chest, -radial, 6, 7f);
+                            if (caster && caster.isPlayer && HUD.Instance)
+                            {
+                                HUD.Instance.ShowHitmarker(res.killed, false);
+                                HUD.Instance.RegisterHit(res.killed);
+                            }
                         }
                     }
                 }
@@ -463,24 +501,25 @@ namespace FPS
         {
             Vector3 center = transform.position;
 
-            // 1. Crush destructible cover (wooden crates, sandbags, built walls) -> turns them into flying debris
+            // 1. Crush destructible cover & world props -> turns them into pullable flying debris
             crushT -= dt;
             if (crushT <= 0f)
             {
-                crushT = 0.25f;
-                var allDest = new List<Destructible>(Destructible.All);
-                for (int i = 0; i < allDest.Count; i++)
+                crushT = 0.22f;
+                destBuf.Clear();
+                foreach (var item in Destructible.All) destBuf.Add(item);
+                for (int i = 0; i < destBuf.Count; i++)
                 {
-                    var d = allDest[i];
+                    var d = destBuf[i];
                     if (!d || d.Broken) continue;
                     Vector3 dp = d.transform.position;
                     float dist = Vector3.Distance(dp, center);
-                    if (dist > radius) continue;
-                    float mult = Mathf.Lerp(0.6f, 1.5f, 1f - dist / radius);
+                    if (dist > radius * 1.1f) continue;
+                    float mult = Mathf.Lerp(0.75f, 1.8f, 1f - Mathf.Clamp01(dist / (radius * 1.1f)));
                     Vector3 dir = (center - dp).normalized;
                     d.TakeDamage(new DamageInfo
                     {
-                        amount = 34f * mult,
+                        amount = 65f * mult,
                         point = dp,
                         normal = -dir,
                         direction = dir,
@@ -488,17 +527,18 @@ namespace FPS
                         weapon = AbilityDB.BlackHoleWeapon
                     });
                 }
-                WorldDestruction.OnExplosion(center, radius, 50f, -6f, caster, AbilityDB.BlackHoleWeapon);
+                WorldDestruction.OnExplosion(center, radius * 1.05f, 110f, -8f, caster, AbilityDB.BlackHoleWeapon);
             }
 
-            // 2. Lift and orbit nearby Rigidbodies (crates, barrels, debris, grenades, dropped weapons)
-            float physRad = radius * 1.25f;
-            int colCount = Physics.OverlapSphereNonAlloc(center, physRad, sharedCols, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            // 2. Lift and pull ALL nearby Rigidbodies (including debris/shards on Ignore Raycast layer)
+            float physRad = radius * 1.35f;
+            int colCount = Physics.OverlapSphereNonAlloc(center, physRad, sharedCols, ~0, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < colCount; i++)
             {
-                var rb = sharedCols[i] ? sharedCols[i].attachedRigidbody : null;
+                var col = sharedCols[i];
+                var rb = col ? col.attachedRigidbody : null;
                 if (!rb || rb.isKinematic) continue;
-                if (rb.GetComponentInParent<Combatant>()) continue;
+                if (HasCombatantInParent(rb.transform)) continue;
 
                 if (!grabbedBodies.ContainsKey(rb))
                 {
@@ -511,16 +551,18 @@ namespace FPS
                 float d = to.magnitude;
                 Vector3 radial = d > 0.05f ? to / d : Vector3.up;
                 Vector3 flatRad = new Vector3(radial.x, 0f, radial.z);
-                Vector3 tangent = flatRad.sqrMagnitude > 0.001f ? Vector3.Cross(Vector3.up, flatRad.normalized) : Vector3.right;
+                Vector3 flatDir = flatRad.sqrMagnitude > 0.001f ? flatRad.normalized : Vector3.forward;
+                Vector3 tangent = Vector3.Cross(Vector3.up, flatDir);
 
-                float targetOrbitR = 1.65f;
-                float radialSpeed = d > targetOrbitR ? Mathf.Lerp(6f, 14f, 1f - Mathf.Clamp01(d / physRad)) : -2.5f;
-                float swirlSpeed = Mathf.Lerp(5.5f, 12.5f, 1f - Mathf.Clamp01(d / physRad));
-                float verticalHold = Mathf.Clamp((center.y + Mathf.Sin(Time.time * 3f + rb.GetInstanceID()) * 0.45f - rb.position.y) * 5f, -6f, 8f);
+                float falloff = 1f - Mathf.Clamp01(d / physRad);
+                float targetOrbitR = 1.05f;
+                float radialSpeed = d > targetOrbitR ? Mathf.Lerp(9f, 19f, falloff) : -2.2f;
+                float swirlSpeed = Mathf.Lerp(6.5f, 14f, falloff);
+                float verticalHold = Mathf.Clamp((center.y + Mathf.Sin(Time.time * 3.5f + rb.GetInstanceID()) * 0.4f - rb.position.y) * 6f, -8f, 10f);
 
-                Vector3 targetVel = flatRad.normalized * radialSpeed + tangent * swirlSpeed + Vector3.up * verticalHold;
-                rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, targetVel, Mathf.Clamp01(dt * 7f));
-                rb.AddTorque(new Vector3(1.5f, 2.3f, 1.1f) * (12f * dt), ForceMode.VelocityChange);
+                Vector3 targetVel = flatDir * radialSpeed + tangent * swirlSpeed + Vector3.up * verticalHold;
+                rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, targetVel, Mathf.Clamp01(dt * 8.5f));
+                rb.AddTorque(new Vector3(1.5f, 2.3f, 1.1f) * (14f * dt), ForceMode.VelocityChange);
             }
 
             // Clean up any grabbed Rigidbodies that drifted too far or were destroyed

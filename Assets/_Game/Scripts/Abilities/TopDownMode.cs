@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -55,6 +56,26 @@ namespace FPS
         static Sprite reticleSprite;
         readonly RaycastHit[] hits = new RaycastHit[16];
 
+        struct HiddenCeilState
+        {
+            public bool wasEnabled;
+            public ShadowCastingMode origShadow;
+        }
+
+        readonly Dictionary<Renderer, HiddenCeilState> hiddenCeilings = new Dictionary<Renderer, HiddenCeilState>();
+        readonly HashSet<Renderer> wantedHiddenCeilings = new HashSet<Renderer>();
+        readonly List<Renderer> ceilingRestoreBuf = new List<Renderer>();
+        readonly List<Renderer> tempCeilRenderers = new List<Renderer>();
+        static readonly Collider[] ceilingCols = new Collider[256];
+        static readonly Vector3[] losOffsets =
+        {
+            Vector3.zero,
+            new Vector3(1.35f, 0f, 0f),
+            new Vector3(-1.35f, 0f, 0f),
+            new Vector3(0f, 0f, 1.35f),
+            new Vector3(0f, 0f, -1.35f),
+        };
+
         static TopDownMode Ensure()
         {
             if (Instance) return Instance;
@@ -68,6 +89,7 @@ namespace FPS
 
         void OnDestroy()
         {
+            RestoreAllHiddenCeilings();
             CleanupVisuals();
             if (Instance == this) Instance = null;
         }
@@ -220,6 +242,7 @@ namespace FPS
             phase = Phase.Off;
             blend = 0f;
             RestoreCameraAndBody();
+            RestoreAllHiddenCeilings();
             RestoreAllHiddenEnemies();
             HideTargetBrackets();
             if (coneGo) coneGo.SetActive(false);
@@ -295,7 +318,7 @@ namespace FPS
             Vector3 playerPos = motor.transform.position;
             Vector3 headPos = playerPos + Vector3.up * Mathf.Max(0.4f, motor.EyeHeight);
 
-            // Ceiling check so indoor maps stay playable without clipping through roofs
+            // Ceiling check: indoors we keep a comfortable overhead height and hide the ceiling/roof above the player
             float targetH = MaxCamHeight;
             int n = Physics.SphereCastNonAlloc(playerPos + Vector3.up * 1.8f, 0.35f, Vector3.up, hits, MaxCamHeight, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             float bestCeil = MaxCamHeight;
@@ -304,7 +327,8 @@ namespace FPS
                 if (!hits[i].collider || hits[i].collider.transform.IsChildOf(motor.transform)) continue;
                 if (hits[i].distance < bestCeil) bestCeil = hits[i].distance;
             }
-            if (bestCeil < MaxCamHeight) targetH = Mathf.Clamp(bestCeil + 1.15f, MinCamHeight, MaxCamHeight);
+            bool indoors = bestCeil < MaxCamHeight;
+            if (indoors) targetH = Mathf.Clamp(10.5f, MinCamHeight, MaxCamHeight);
             camHeight = Anim.Damp(camHeight, targetH, 7f, Time.deltaTime);
 
             float u = blend;
@@ -329,12 +353,144 @@ namespace FPS
 
             cam.transform.SetPositionAndRotation(camPos, camRot);
 
+            UpdateCeilingCutout(camPos, playerPos, headPos, u, indoors);
+
             float arcSwell = Mathf.Sin(u * Mathf.PI) * 10f;
             float topFov = Mathf.Lerp(68f, 54f, Mathf.InverseLerp(4.5f, 12f, camHeight));
             cam.fieldOfView = Mathf.Lerp(GameSettings.Fov, topFov, u) + arcSwell;
 
             UpdateWorldLines(playerPos, u);
             UpdateVisionCone(playerPos, u);
+        }
+
+        void UpdateCeilingCutout(Vector3 camPos, Vector3 playerPos, Vector3 headPos, float u, bool indoors)
+        {
+            if (u < 0.25f)
+            {
+                if (hiddenCeilings.Count > 0) RestoreAllHiddenCeilings();
+                return;
+            }
+
+            wantedHiddenCeilings.Clear();
+            float cutMinY = playerPos.y + 2.05f;
+
+            // 1. Direct line-of-sight rays from camera to player head + 4 points around the player:
+            //    anything blocking the view above head height (ceilings, sloped roofs, eaves) is hidden.
+            bool blockedByCeiling = indoors;
+            for (int k = 0; k < losOffsets.Length; k++)
+            {
+                Vector3 target = headPos + losOffsets[k];
+                Vector3 toTarget = target - camPos;
+                float dist = toTarget.magnitude;
+                if (dist < 0.2f) continue;
+                int count = Physics.RaycastNonAlloc(camPos, toTarget / dist, hits, dist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < count; i++)
+                {
+                    var h = hits[i];
+                    if (!h.collider || h.point.y < cutMinY) continue;
+                    if (ShouldSkipCeilingCollider(h.collider)) continue;
+                    blockedByCeiling = true;
+                    CollectColliderRenderers(h.collider, float.NegativeInfinity);
+                }
+            }
+
+            // 2. When inside a building / under a roof, also hide all purely overhead ceilings, roofs,
+            //    and upper-floor slabs in a radius around the player while keeping current-floor walls visible.
+            if (blockedByCeiling && camPos.y > cutMinY + 0.2f)
+            {
+                float boxTopY = camPos.y + 1.5f;
+                float boxCenterY = (cutMinY + boxTopY) * 0.5f;
+                float boxHalfY = Mathf.Max(0.25f, (boxTopY - cutMinY) * 0.5f);
+                Vector3 boxCenter = new Vector3(playerPos.x + dampedLookAhead.x * 0.5f, boxCenterY, playerPos.z + dampedLookAhead.z * 0.5f);
+                Vector3 boxHalf = new Vector3(5.8f, boxHalfY, 5.8f);
+                int colCount = Physics.OverlapBoxNonAlloc(boxCenter, boxHalf, ceilingCols, Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < colCount; i++)
+                {
+                    var col = ceilingCols[i];
+                    if (!col || ShouldSkipCeilingCollider(col)) continue;
+                    CollectColliderRenderers(col, playerPos.y + 2.0f);
+                }
+            }
+
+            // Restore renderers no longer blocking the view
+            ceilingRestoreBuf.Clear();
+            foreach (var kv in hiddenCeilings)
+            {
+                if (!kv.Key || !wantedHiddenCeilings.Contains(kv.Key))
+                    ceilingRestoreBuf.Add(kv.Key);
+            }
+            for (int i = 0; i < ceilingRestoreBuf.Count; i++)
+            {
+                var r = ceilingRestoreBuf[i];
+                if (r && hiddenCeilings.TryGetValue(r, out var st))
+                {
+                    r.enabled = st.wasEnabled;
+                    r.shadowCastingMode = st.origShadow;
+                }
+                hiddenCeilings.Remove(r);
+            }
+
+            // Hide newly blocking ceiling/roof renderers
+            foreach (var r in wantedHiddenCeilings)
+            {
+                if (!r || hiddenCeilings.ContainsKey(r)) continue;
+                var st = new HiddenCeilState { wasEnabled = r.enabled, origShadow = r.shadowCastingMode };
+                hiddenCeilings[r] = st;
+                if (st.origShadow == ShadowCastingMode.Off)
+                    r.enabled = false;
+                else
+                    r.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+            }
+        }
+
+        bool ShouldSkipCeilingCollider(Collider col)
+        {
+            Transform tr = col.transform;
+            if (motor && tr.IsChildOf(motor.transform)) return true;
+            if (tr.IsChildOf(transform)) return true;
+            if (FX.Instance && tr.IsChildOf(FX.Instance.transform)) return true;
+            Transform cur = tr;
+            while (cur)
+            {
+                if (cur.TryGetComponent<Combatant>(out _)) return true;
+                cur = cur.parent;
+            }
+            return false;
+        }
+
+        void CollectColliderRenderers(Collider col, float minBoundsY)
+        {
+            tempCeilRenderers.Clear();
+            col.GetComponentsInChildren(false, tempCeilRenderers);
+            if (tempCeilRenderers.Count == 0)
+            {
+                var parentR = col.GetComponentInParent<Renderer>();
+                if (parentR && parentR.enabled && !(parentR is ParticleSystemRenderer) && !(parentR is LineRenderer))
+                {
+                    if (parentR.bounds.min.y >= minBoundsY)
+                        wantedHiddenCeilings.Add(parentR);
+                }
+                return;
+            }
+            for (int i = 0; i < tempCeilRenderers.Count; i++)
+            {
+                var r = tempCeilRenderers[i];
+                if (!r || !r.enabled || r is ParticleSystemRenderer || r is LineRenderer) continue;
+                if (r.bounds.min.y >= minBoundsY)
+                    wantedHiddenCeilings.Add(r);
+            }
+        }
+
+        void RestoreAllHiddenCeilings()
+        {
+            foreach (var kv in hiddenCeilings)
+            {
+                if (!kv.Key) continue;
+                kv.Key.enabled = kv.Value.wasEnabled;
+                kv.Key.shadowCastingMode = kv.Value.origShadow;
+            }
+            hiddenCeilings.Clear();
+            wantedHiddenCeilings.Clear();
         }
 
         void UpdateLocalBodyVisibility()
