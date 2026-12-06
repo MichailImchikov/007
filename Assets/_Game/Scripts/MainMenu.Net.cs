@@ -257,6 +257,22 @@ namespace FPS
             RefreshProfile();
         }
 
+        void StartLobbyHost(string scene, string title, bool online)
+        {
+            MenuPanel.CloseAll();
+            if (online)
+            {
+                NetOnline.Host(scene, title);
+                return;
+            }
+            if (!NetGame.Ensure().StartHost(scene))
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                if (statusLine) statusLine.text = NetGame.Status;
+            }
+        }
+
         void StartHosting()
         {
             MenuPanel.CloseAll();

@@ -64,6 +64,9 @@ namespace FPS
 
         static int selectedMap;
         static int rules;
+        /// <summary>0 — Одиночная, 1 — Локальная сеть (LAN), 2 — Интернет (Unity Relay).</summary>
+        static int lobbyNetMode;
+        static readonly string[] LobbyNetNames = { "Одиночная", "По LAN", "Интернет" };
 
         static GameMode RuleMode(int r) => r switch
         {
@@ -88,9 +91,8 @@ namespace FPS
         Text lobbyMapTitle, lobbyMapTag, lobbyMapDesc, lobbyMapBadge, lobbyModeHint;
         RawImage lobbyMapPreview;
         Image lobbyMapAccent;
-        Button lobbyAbilityBtn;
+        Button lobbyAbilityBtn, lobbyLaunchBtn;
         System.Action refreshLobbyDestruct;
-        LookPreview preview;
 
         void Start()
         {
@@ -168,48 +170,34 @@ namespace FPS
             qrt.anchorMin = qrt.anchorMax = new Vector2(1f, 0.5f); qrt.pivot = new Vector2(1f, 0.5f);
             qrt.sizeDelta = new Vector2(132f, 46f); qrt.anchoredPosition = new Vector2(-36f, 0f);
 
-            // ================================================================ LEFT STAGE: 3D OPERATOR SHOWROOM
-            preview = LookPreview.Ensure();
-            var stage = UIKit.Panel(transform, "OperatorStage", new Color(0.045f, 0.062f, 0.09f, 0.72f), 18).rectTransform;
+            // ================================================================ LEFT STAGE: FRAMELESS ANIMATED 007 LOGOS
+            var stage = UIKit.Rect("LogoStage", transform);
             stage.anchorMin = new Vector2(0f, 0f); stage.anchorMax = new Vector2(0.49f, 1f);
             stage.offsetMin = new Vector2(36f, 66f); stage.offsetMax = new Vector2(-14f, -98f);
 
-            var stageInner = UIKit.Panel(stage, "ShowroomMask", Color.white, 16);
-            UIKit.Fill(stageInner.rectTransform, 2f, 2f, 2f, 2f);
-            stageInner.gameObject.AddComponent<Mask>().showMaskGraphic = false;
-            preview.Show(stageInner.rectTransform);
+            var logoList = new List<Texture2D>();
+            foreach (var n in new[] { "GameLogo", "GameLogo_1", "GameLogo_2", "GameLogo_3" })
+            {
+                var lt = Resources.Load<Texture2D>(n);
+                if (lt) logoList.Add(lt);
+            }
+            AnimatedGameLogo.Build(stage, logoList.ToArray());
 
-            // Bottom gradient + operator info on stage
-            var shade = UIKit.Rect("StageShade", stageInner.transform);
-            shade.anchorMin = Vector2.zero; shade.anchorMax = new Vector2(1f, 0f); shade.pivot = new Vector2(0.5f, 0f);
-            shade.sizeDelta = new Vector2(0f, 220f); shade.anchoredPosition = Vector2.zero;
-            var sh = shade.gameObject.AddComponent<RawImage>();
-            sh.texture = UIKit.VGradient; sh.color = new Color(0.02f, 0.03f, 0.05f, 0.96f); sh.raycastTarget = false;
-
-            // Top-left operator badge
-            var opTag = UIKit.Panel(stageInner.transform, "OpTag", new Color(0.03f, 0.045f, 0.07f, 0.85f), 8).rectTransform;
-            opTag.anchorMin = opTag.anchorMax = opTag.pivot = new Vector2(0f, 1f);
-            opTag.sizeDelta = new Vector2(190f, 36f); opTag.anchoredPosition = new Vector2(22f, -22f);
-            UIKit.FrameBorder(opTag, 8, UIKit.AccentDim);
-            var opLbl = UIKit.Label(opTag, "ОПЕРАТИВНИК", 15, TextAnchor.MiddleCenter, UIKit.Accent, true, FontStyle.Bold);
-            UIKit.Fill(opLbl.rectTransform);
-
-            // Quick customize pills on top-right of stage
-            var btnLook = UIKit.Button(stageInner.transform, "Внешность", () => CharacterPanel.Open(canvasRoot, RefreshProfile), UIKit.Style.Normal, 18);
+            // Quick customize pills floating cleanly at top-right of left area
+            var btnLook = UIKit.Button(stage, "Внешность", () => CharacterPanel.Open(canvasRoot, RefreshProfile), UIKit.Style.Normal, 18);
             var lrt = (RectTransform)btnLook.transform;
             lrt.anchorMin = lrt.anchorMax = lrt.pivot = new Vector2(1f, 1f);
-            lrt.sizeDelta = new Vector2(140f, 40f); lrt.anchoredPosition = new Vector2(-20f, -20f);
+            lrt.sizeDelta = new Vector2(140f, 40f); lrt.anchoredPosition = new Vector2(-12f, -12f);
 
-            var btnGear = UIKit.Button(stageInner.transform, "Снаряжение", () => LoadoutPanel.Open(canvasRoot, false, RefreshProfile), UIKit.Style.Normal, 18);
+            var btnGear = UIKit.Button(stage, "Снаряжение", () => LoadoutPanel.Open(canvasRoot, false, RefreshProfile), UIKit.Style.Normal, 18);
             var grt = (RectTransform)btnGear.transform;
             grt.anchorMin = grt.anchorMax = grt.pivot = new Vector2(1f, 1f);
-            grt.sizeDelta = new Vector2(148f, 40f); grt.anchoredPosition = new Vector2(-168f, -20f);
+            grt.sizeDelta = new Vector2(148f, 40f); grt.anchoredPosition = new Vector2(-160f, -12f);
 
-            nickText = UIKit.Label(stageInner.transform, "", 44, TextAnchor.LowerLeft, UIKit.TextC, true, FontStyle.Bold);
-            UIKit.Fill(nickText.rectTransform, 30f, 64f, 24f, 0f);
-            loadoutText = UIKit.Label(stageInner.transform, "", 19, TextAnchor.LowerLeft, UIKit.Accent, true);
-            UIKit.Fill(loadoutText.rectTransform, 32f, 28f, 24f, 0f);
-            UIKit.FrameBorder(stage, 18, UIKit.Border);
+            nickText = UIKit.Label(stage, "", 38, TextAnchor.LowerLeft, UIKit.TextC, true, FontStyle.Bold);
+            UIKit.Fill(nickText.rectTransform, 16f, 42f, 24f, 0f);
+            loadoutText = UIKit.Label(stage, "", 18, TextAnchor.LowerLeft, UIKit.Accent, true);
+            UIKit.Fill(loadoutText.rectTransform, 18f, 10f, 24f, 0f);
 
             // ================================================================ RIGHT DOCK: LIVE MATCH COMMAND CENTER
             var dock = UIKit.Panel(transform, "CommandDock", new Color(0.052f, 0.068f, 0.098f, 0.92f), 18).rectTransform;
@@ -263,10 +251,11 @@ namespace FPS
 
             // ---- Inline Match Settings List (middle of dock)
             var listHolder = UIKit.Rect("LobbySettings", dock);
-            UIKit.Fill(listHolder, 22f, 128f, 22f, 324f);
-            var list = UIKit.ScrollList(listHolder, 6f, 2f);
+            UIKit.Fill(listHolder, 22f, 122f, 22f, 322f);
+            var list = UIKit.ScrollList(listHolder, 5f, 2f);
 
-            UIKit.SelectorRow(list, "Режим", RuleNames.Length, () => rules, i => { rules = i; if (lobbyModeHint) lobbyModeHint.text = RuleHint(rules); }, i => RuleNames[i]);
+            UIKit.ChoiceRow(list, "Запуск", LobbyNetNames, lobbyNetMode, i => { lobbyNetMode = i; RefreshLobbyLaunchState(); });
+            UIKit.SelectorRow(list, "Режим", RuleNames.Length, () => rules, i => { rules = i; RefreshLobbyLaunchState(); }, i => RuleNames[i]);
             UIKit.SelectorRow(list, "Боты", 14, () => MatchSettings.botCount, i => MatchSettings.botCount = i, i => i.ToString());
             UIKit.SelectorRow(list, "Сложность", 3, () => MatchSettings.difficulty, i => MatchSettings.difficulty = i, i => DiffNames[i]);
             UIKit.SelectorRow(list, "Лимит убийств", 20, () => MatchSettings.killLimit / 5 - 1, i => MatchSettings.killLimit = (i + 1) * 5, i => ((i + 1) * 5).ToString());
@@ -283,16 +272,16 @@ namespace FPS
             ((RectTransform)lobbyAbilityBtn.transform).offsetMax = new Vector2(-12f, 0f);
 
             // ---- Bottom Launch Bar inside Dock
-            lobbyModeHint = UIKit.Label(dock, RuleHint(rules), 16, TextAnchor.MiddleLeft, UIKit.TextDim);
+            lobbyModeHint = UIKit.Label(dock, "", 15, TextAnchor.MiddleLeft, UIKit.TextDim);
             lobbyModeHint.rectTransform.anchorMin = Vector2.zero; lobbyModeHint.rectTransform.anchorMax = new Vector2(0.56f, 0f);
             lobbyModeHint.rectTransform.pivot = Vector2.zero;
-            lobbyModeHint.rectTransform.offsetMin = new Vector2(24f, 22f); lobbyModeHint.rectTransform.offsetMax = new Vector2(0f, 108f);
+            lobbyModeHint.rectTransform.offsetMin = new Vector2(24f, 20f); lobbyModeHint.rectTransform.offsetMax = new Vector2(0f, 108f);
 
-            var launchBtn = UIKit.Button(dock, "В БОЙ  ▶", LaunchSelectedMatch, UIKit.Style.Primary, 32);
-            var lbrt = (RectTransform)launchBtn.transform;
+            lobbyLaunchBtn = UIKit.Button(dock, "В БОЙ  ▶", LaunchSelectedMatch, UIKit.Style.Primary, 28);
+            var lbrt = (RectTransform)lobbyLaunchBtn.transform;
             lbrt.anchorMin = new Vector2(0.58f, 0f); lbrt.anchorMax = new Vector2(1f, 0f);
             lbrt.pivot = new Vector2(1f, 0f);
-            lbrt.offsetMin = new Vector2(0f, 22f); lbrt.offsetMax = new Vector2(-24f, 102f);
+            lbrt.offsetMin = new Vector2(0f, 22f); lbrt.offsetMax = new Vector2(-24f, 100f);
 
             // ================================================================ FOOTER BAR (controls + net status)
             var footer = UIKit.Panel(transform, "FooterBar", new Color(0.028f, 0.038f, 0.056f, 0.88f), 0).rectTransform;
@@ -336,6 +325,40 @@ namespace FPS
             }
             if (lobbyAbilityBtn) UIKit.LabelOf(lobbyAbilityBtn).text = AbilityPool.SummaryText() + "  ›";
             refreshLobbyDestruct?.Invoke();
+            RefreshLobbyLaunchState();
+        }
+
+        void RefreshLobbyLaunchState()
+        {
+            var m = Maps[selectedMap];
+            bool soloOnly = SceneOf(m) == "ShootingRange";
+            int mode = soloOnly ? 0 : lobbyNetMode;
+            if (lobbyLaunchBtn)
+            {
+                UIKit.LabelOf(lobbyLaunchBtn).text = mode switch
+                {
+                    1 => "СОЗДАТЬ LAN  ▶",
+                    2 => "СОЗДАТЬ ОНЛАЙН  ▶",
+                    _ => "В БОЙ  ▶"
+                };
+            }
+            if (lobbyModeHint)
+            {
+                if (mode == 1)
+                {
+                    var ips = LanDiscovery.LocalAddresses();
+                    string ipStr = ips.Count > 0 ? string.Join(", ", ips) : "нет сети";
+                    lobbyModeHint.text = $"Локальная сеть (IP: <b><color=#0FD6FF>{ipStr}</color></b> · порт {NetGame.GamePort})\n" + RuleHint(rules);
+                }
+                else if (mode == 2)
+                {
+                    lobbyModeHint.text = "Интернет (Unity Relay): код комнаты появится при запуске и скопируется в буфер.\n" + RuleHint(rules);
+                }
+                else
+                {
+                    lobbyModeHint.text = RuleHint(rules);
+                }
+            }
         }
 
         void LaunchSelectedMatch()
@@ -343,10 +366,19 @@ namespace FPS
             var m = Maps[selectedMap];
             MatchSettings.mode = m.mode == GameMode.Deathmatch ? RuleMode(rules) : m.mode;
             string targetScene = SceneOf(m);
+
+            void StartNow()
+            {
+                if (targetScene == "ShootingRange" || lobbyNetMode == 0)
+                    Play(targetScene);
+                else
+                    StartLobbyHost(targetScene, m.title, lobbyNetMode == 2);
+            }
+
             if (targetScene == "ShootingRange" || MatchSettings.mode == GameMode.Drones)
-                Play(targetScene);
+                StartNow();
             else
-                AbilitySelectPanel.Open(canvasRoot, () => Play(targetScene), RefreshLobbyMap);
+                AbilitySelectPanel.Open(canvasRoot, StartNow, RefreshLobbyMap);
         }
 
         // ================================================================== BRAND-NEW 4-COLUMN VISUAL MAP GALLERY
