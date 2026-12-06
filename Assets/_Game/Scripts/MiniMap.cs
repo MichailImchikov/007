@@ -47,6 +47,7 @@ namespace FPS
         const float ViewSize = 230f;   // window, reference pixels (1920x1080)
         const float CutAbove = 4.4f;   // the plan keeps floors up to this height over the ground floor
         const float Shot = 2.2f;       // an enemy stays on the map this long after a shot
+        const float BreachReveal = 4.5f; // a breacher stays revealed on the map this long after breaking a wall/floor
 
         static readonly Color Bg = new Color(0.05f, 0.06f, 0.07f, 0.74f);
         static readonly Color FloorLow = new Color(0.33f, 0.37f, 0.40f, 0.93f);
@@ -513,6 +514,16 @@ namespace FPS
             float recon = self && ReconVision.Left > 0f && ReconVision.Viewer == self ? ReconVision.Range : 0f;
             if (self && (self.transform.position - eye).sqrMagnitude > 16f)
                 markers.Add(new Marker { pos = self.transform.position, color = Me, size = 10f });
+            if (self && self.alive)
+            {
+                float selfBreach = Time.time - self.lastBreachTime;
+                if (selfBreach < BreachReveal)
+                {
+                    float fade = Mathf.Clamp01(1f - Mathf.Max(0f, selfBreach - (BreachReveal - 1.2f)) / 1.2f);
+                    var bcol = new Color(1f, 0.52f, 0.14f, 0.85f * fade);
+                    markers.Add(new Marker { pos = self.transform.position, color = bcol, ring = 3.6f, pulse = true });
+                }
+            }
             foreach (var c in Combatant.All)
             {
                 if (!c || c == self) continue;
@@ -524,14 +535,25 @@ namespace FPS
                 }
                 if (!c.alive) continue;
                 float since = Time.time - c.lastShotTime;
+                float sinceBreach = Time.time - c.lastBreachTime;
+                bool breached = sinceBreach < BreachReveal;
                 // recon: where its last ping saw the enemy (a snapshot once a second, like the silhouettes)
                 Vector3 pingPos = default;
                 bool spotted = recon > 0f && ReconVision.TryGetPing(c, out pingPos);
-                if (since >= Shot && !spotted) continue;
-                var col = Teams.Colors[1];
-                if (!spotted) col.a = 1f - (since / Shot) * (since / Shot);
-                // a shot gives it away where it is now; otherwise the pinged spot
-                markers.Add(new Marker { pos = since < Shot || !spotted ? c.transform.position : pingPos, color = col, size = 11f });
+                if (since >= Shot && !spotted && !breached) continue;
+                var col = breached ? new Color(1f, 0.36f, 0.14f, 1f) : Teams.Colors[1];
+                if (breached)
+                {
+                    float fade = Mathf.Clamp01(1f - Mathf.Max(0f, sinceBreach - (BreachReveal - 1.2f)) / 1.2f);
+                    col.a = fade;
+                    markers.Add(new Marker { pos = c.transform.position, color = col, size = 13f, ring = 4.2f, label = "!", labelColor = new Color(1f, 0.92f, 0.6f, fade), pulse = true, edge = true });
+                }
+                else
+                {
+                    if (!spotted) col.a = 1f - (since / Shot) * (since / Shot);
+                    // a shot gives it away where it is now; otherwise the pinged spot
+                    markers.Add(new Marker { pos = since < Shot || !spotted ? c.transform.position : pingPos, color = col, size = 11f });
+                }
             }
             if (DroneMode.Active)
                 foreach (var rv in DroneMode.Reveals)

@@ -488,6 +488,7 @@ namespace FPS
                         weapon = AbilityDB.BlackHoleWeapon
                     });
                 }
+                WorldDestruction.OnExplosion(center, radius, 50f, -6f, caster, AbilityDB.BlackHoleWeapon);
             }
 
             // 2. Lift and orbit nearby Rigidbodies (crates, barrels, debris, grenades, dropped weapons)

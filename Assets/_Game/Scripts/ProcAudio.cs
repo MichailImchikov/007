@@ -11,7 +11,8 @@ namespace FPS
         ShotShotgun, ShotSniper, ShotPistol, PumpBack, PumpForward, ShellIn,
         Explosion, GrenadePin, GrenadeBounce, Throw, KnifeSwing, KnifeHit, KnifeClang, Stab, Equip, Prone, Hurt, Whiz,
         WoodBreak, SandBreak, Fart, Cluck, Parry, RocketLaunch, HookFire, HookHit, Reel, Warp, Slip, AbilityPickup, AbilityReady, Trap,
-        Scream, Boing, Hammer, ErrorTone, Click, ShrinkDown, GrowUp
+        Scream, Boing, Hammer, ErrorTone, Click, ShrinkDown, GrowUp,
+        Crack, ConcreteBreak, MetalBreak, GlassBreak, ReassembleStart, ReassembleTick
     }
 
     /// <summary>
@@ -153,6 +154,12 @@ namespace FPS
                 [Sfx.Click] = new[] { Clip("click", UiClick(433)) },
                 [Sfx.ShrinkDown] = new[] { Clip("shrink", PitchSweep(900f, 180f)) },
                 [Sfx.GrowUp] = new[] { Clip("grow", PitchSweep(180f, 900f)) },
+                [Sfx.Crack] = new[] { Clip("crack0", CrackSfx(443)), Clip("crack1", CrackSfx(449)) },
+                [Sfx.ConcreteBreak] = new[] { Clip("cbreak0", ConcreteBreakSfx(457)), Clip("cbreak1", ConcreteBreakSfx(461)) },
+                [Sfx.MetalBreak] = new[] { Clip("mbreak0", MetalBreakSfx(463)), Clip("mbreak1", MetalBreakSfx(467)) },
+                [Sfx.GlassBreak] = new[] { Clip("gbreak0", GlassBreakSfx(479)), Clip("gbreak1", GlassBreakSfx(487)) },
+                [Sfx.ReassembleStart] = new[] { Clip("reasm_s", ReassembleStartSfx(491)) },
+                [Sfx.ReassembleTick] = new[] { Clip("reasm_t0", ReassembleTickSfx(499, 1f)), Clip("reasm_t1", ReassembleTickSfx(503, 1.12f)) },
             };
         }
 
@@ -895,6 +902,74 @@ namespace FPS
                 phase += f / SR;
                 d[i] = Mathf.Sin(phase * Mathf.PI * 2f) * Mathf.Sin(Mathf.Clamp01(t / 0.6f) * Mathf.PI) * (0.7f + 0.3f * Mathf.Sin(t * 90f));
             }
+            return d;
+        }
+
+        static float[] CrackSfx(int seed)
+        {
+            var r = new System.Random(seed);
+            var d = Buf(0.15f);
+            Noise(d, r, 0f, 55f, 0.9f, 0.7f, 0.22f);
+            Noise(d, r, 0.028f, 70f, 0.7f, 0.8f, 0.3f);
+            Ring(d, 0f, 1100f + r.Next(400), 65f, 0.25f);
+            return d;
+        }
+
+        static float[] ConcreteBreakSfx(int seed)
+        {
+            var r = new System.Random(seed);
+            var d = Buf(0.65f);
+            Sweep(d, 0f, 140f, 42f, 14f, 9f, 0.9f);
+            Noise(d, r, 0f, 9f, 0.95f, 0.22f, 0.02f);
+            Noise(d, r, 0.02f, 16f, 0.75f, 0.6f, 0.14f);
+            for (int i = 0; i < 6; i++)
+                Noise(d, r, 0.06f + i * 0.075f, 42f, 0.38f, 0.65f, 0.2f);
+            return d;
+        }
+
+        static float[] MetalBreakSfx(int seed)
+        {
+            var r = new System.Random(seed);
+            var d = Buf(0.55f);
+            Noise(d, r, 0f, 18f, 0.7f, 0.75f, 0.2f);
+            float[] freqs = { 410f, 685f, 1090f, 1620f, 2340f };
+            foreach (float f in freqs) Ring(d, 0f, f * (0.95f + (float)r.NextDouble() * 0.1f), 9f + f * 0.004f, 0.28f);
+            Sweep(d, 0.03f, 820f, 340f, 9f, 8f, 0.35f);
+            return d;
+        }
+
+        static float[] GlassBreakSfx(int seed)
+        {
+            var r = new System.Random(seed);
+            var d = Buf(0.46f);
+            Noise(d, r, 0f, 32f, 0.65f, 0.96f, 0.55f);
+            for (int i = 0; i < 14; i++)
+            {
+                float st = (float)r.NextDouble() * 0.24f;
+                float f = 2800f + (float)r.NextDouble() * 5400f;
+                Ring(d, st, f, 26f + (float)r.NextDouble() * 20f, 0.24f);
+            }
+            return d;
+        }
+
+        static float[] ReassembleStartSfx(int seed)
+        {
+            var r = new System.Random(seed);
+            var d = Buf(0.7f);
+            NoiseSwell(d, r, 0f, 0.65f, 0.32f, 0.35f, 0.08f);
+            Sweep(d, 0f, 180f, 520f, 2.2f, 3f, 0.45f);
+            Sweep(d, 0.08f, 270f, 780f, 2.4f, 3.2f, 0.3f);
+            Sweep(d, 0.15f, 360f, 1040f, 2.8f, 3.6f, 0.2f);
+            return d;
+        }
+
+        static float[] ReassembleTickSfx(int seed, float pitchMul)
+        {
+            var r = new System.Random(seed);
+            var d = Buf(0.09f);
+            Noise(d, r, 0f, 120f, 0.6f, 0.65f, 0.22f);
+            Ring(d, 0f, 620f * pitchMul, 48f, 0.5f);
+            Ring(d, 0.01f, 930f * pitchMul, 58f, 0.3f);
             return d;
         }
     }

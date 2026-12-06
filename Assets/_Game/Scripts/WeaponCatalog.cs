@@ -484,8 +484,16 @@ namespace FPS
                 desc = "Медленный размах, но длинный клинок и почти убивающий удар." },
         };
 
+        public static readonly MeleeDef Hammer = new MeleeDef
+        {
+            name = "Молот", damage = 85f, range = 2.45f, slashTime = 0.72f, backstab = 1.6f,
+            uiDamage = 0.95f, uiSpeed = 0.35f, uiRange = 0.8f,
+            desc = "Штурмовая кувалда. Пробивает стены и перекрытия с одного удара (перезарядка 4 с)."
+        };
+
         public static MeleeDef Get(string name)
         {
+            if (name == Hammer.name) return Hammer;
             foreach (var d in All) if (d.name == name) return d;
             return All[0];
         }

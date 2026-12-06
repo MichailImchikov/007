@@ -445,6 +445,11 @@ namespace FPS
                 }
 
                 if (!visualOnly) UpdateDamage(dt);
+                if (groundQuad && groundQuad.gameObject.activeSelf &&
+                    !Physics.Raycast(transform.position + Vector3.up * 0.5f, Vector3.down, 1.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                {
+                    groundQuad.gameObject.SetActive(false);
+                }
 
                 if (timer <= 0f)
                 {
@@ -483,6 +488,11 @@ namespace FPS
             if (groundMat && groundMat.HasProperty("_Burn")) groundMat.SetFloat("_Burn", coolFade);
             if (groundMat && groundMat.HasProperty("_Fade")) groundMat.SetFloat("_Fade", coolFade);
             if (glow) glow.intensity = 3.6f * coolFade * coolFade;
+            if (groundQuad && groundQuad.gameObject.activeSelf &&
+                !Physics.Raycast(transform.position + Vector3.up * 0.5f, Vector3.down, 1.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                groundQuad.gameObject.SetActive(false);
+            }
 
             if (timer <= 0f) Destroy(gameObject);
         }
@@ -561,6 +571,7 @@ namespace FPS
                     weapon = AbilityDB.OrbitalBeamWeapon
                 });
             }
+            WorldDestruction.OnExplosion(pos, radius + 1.2f, 110f, 10f, caster, AbilityDB.OrbitalBeamWeapon);
         }
     }
 }

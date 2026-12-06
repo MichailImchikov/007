@@ -10,7 +10,7 @@ namespace FPS
         {
             NetGame.SendExplosion(pos, radius, push, attacker);
             bool onGround = Physics.Raycast(pos + Vector3.up * 0.2f, Vector3.down, out RaycastHit g, 1.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            FX.Ensure().Explosion(pos, onGround ? g.normal : Vector3.up, onGround);
+            FX.Ensure().Explosion(pos, onGround ? g.normal : Vector3.up, false);
             ProcAudio.PlayAt(Sfx.Explosion, pos, 1f, 0.06f);
             AIEvents.Emit(pos, 60f, attacker);
 
@@ -58,6 +58,10 @@ namespace FPS
             }
 
             Ragdoll.NoteBlast(pos, radius, push); // corpses fly, and so do the bodies it just killed
+            WorldDestruction.OnExplosion(pos, radius, damage, push, attacker, weapon);
+            Physics.SyncTransforms();
+            if (Physics.Raycast(pos + Vector3.up * 0.35f, Vector3.down, out RaycastHit gAfter, 1.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                FX.Ensure().PlaceScorch(gAfter.point, gAfter.normal, gAfter.collider);
             ShakeCamera(pos);
         }
 
@@ -65,7 +69,7 @@ namespace FPS
         public static void Visual(Vector3 pos, float radius, float push, Combatant attacker)
         {
             bool onGround = Physics.Raycast(pos + Vector3.up * 0.2f, Vector3.down, out RaycastHit g, 1.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            FX.Ensure().Explosion(pos, onGround ? g.normal : Vector3.up, onGround);
+            FX.Ensure().Explosion(pos, onGround ? g.normal : Vector3.up, false);
             ProcAudio.PlayAt(Sfx.Explosion, pos, 1f, 0.06f);
             if (Net.IsHost) AIEvents.Emit(pos, 60f, attacker);
             var bodies = new HashSet<Rigidbody>();
@@ -75,6 +79,9 @@ namespace FPS
                 if (rb && !rb.isKinematic && bodies.Add(rb)) rb.AddExplosionForce(push, pos, radius, 0.8f, ForceMode.VelocityChange);
             }
             Ragdoll.NoteBlast(pos, radius, push);
+            Physics.SyncTransforms();
+            if (Physics.Raycast(pos + Vector3.up * 0.35f, Vector3.down, out RaycastHit gAfter, 1.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                FX.Ensure().PlaceScorch(gAfter.point, gAfter.normal, gAfter.collider);
             ShakeCamera(pos);
         }
 

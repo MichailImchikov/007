@@ -207,6 +207,8 @@ namespace FPS
             }
             string line;
             if (!e.killer && e.weapon == DiscoClub.RocketWeapon) line = "<color=#ff4a3a>ГОЛОВА</color>  <color=#aaaaaa>[ракета]</color>  " + Col(e.victim);
+            else if (e.weapon == "Падение") line = Col(e.victim) + "  <color=#aaaaaa>[Падение]</color>  упал в пропасть";
+            else if (e.weapon == "Сброс") line = Col(e.victim) + "  <color=#aaaaaa>[Сброс]</color>  сбросился";
             else if (!e.killer || e.killer == e.victim) line = Col(e.victim) + "  <color=#aaaaaa>[" + e.weapon + "]</color>  самоубийство";
             else line = Col(e.killer) + "  <color=#aaaaaa>[" + e.weapon + "]</color>" + (e.headshot ? " <color=#ff5040>◎</color>" : "") + "  " + Col(e.victim);
             bool mine = (e.killer && e.killer.isPlayer) || (e.victim && e.victim.isPlayer);
@@ -247,6 +249,8 @@ namespace FPS
                 healthText.text = Mathf.CeilToInt(ph.Health).ToString();
                 protectImg.color = new Color(0.3f, 0.7f, 1f, ph.Protected ? 0.6f : 0f);
                 float low = h01 < 0.35f && !ph.IsDead ? 0.25f + Mathf.Sin(Time.unscaledTime * 5f) * 0.08f : 0f;
+                if (!ph.IsDead && ph.FreeFallTime > 2.5f)
+                    low = Mathf.Max(low, Mathf.InverseLerp(2.5f, PlayerHealth.FreeFallDeathSeconds, ph.FreeFallTime) * (0.45f + 0.1f * Mathf.Sin(Time.unscaledTime * 10f)));
                 vignetteAlpha = Mathf.MoveTowards(vignetteAlpha, low, dt * 0.9f);
                 vignette.color = new Color(0.8f, 0.05f, 0.02f, vignetteAlpha);
 
@@ -255,7 +259,11 @@ namespace FPS
                 if (ph.IsDead)
                 {
                     var k = ph.LastKiller;
-                    string by = !k ? (ph.LastKillerWeapon == DiscoClub.RocketWeapon ? "Вас накрыла ракета Головы" : "") : k.isPlayer ? "Вы подорвались сами" : $"Убийца: <b>{k.displayName}</b>  [{ph.LastKillerWeapon}]";
+                    string by = ph.LastKillerWeapon == "Падение" ? "Вы разбились после долгого падения"
+                              : ph.LastKillerWeapon == "Сброс" ? "Мгновенный сброс"
+                              : !k ? (ph.LastKillerWeapon == DiscoClub.RocketWeapon ? "Вас накрыла ракета Головы" : "")
+                              : k.isPlayer ? "Вы подорвались сами"
+                              : $"Убийца: <b>{k.displayName}</b>  [{ph.LastKillerWeapon}]";
                     // (a team game's wait for a medic is shown by ClassHUD)
                     string resp = mm && mm.Ended || ph.AwaitingRevive ? "" : $"\nВозрождение через {Mathf.CeilToInt(ph.RespawnIn)}";
                     // one life per round: no countdown, the next round brings everybody back

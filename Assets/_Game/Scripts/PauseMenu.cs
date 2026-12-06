@@ -56,9 +56,9 @@ namespace FPS
             sub = UIKit.Label(col, SubLine(), 20, TextAnchor.UpperLeft, UIKit.Accent, true);
             sub.rectTransform.SetTop(212f, 30f, 94f);
 
-            float y = 300f;
+            float y = 268f;
             Btn(col, "Продолжить", ref y, Resume, UIKit.Style.Primary);
-            y += 14f;
+            y += 10f;
             Btn(col, "Снаряжение", ref y, () => LoadoutPanel.Open(transform, MatchManager.Instance, RefreshNote));
             // team games: go over to the other side (starts again there, no death counted)
             if (Teams.Active)
@@ -67,7 +67,8 @@ namespace FPS
                 teamLabel = UIKit.LabelOf(teamBtn);
             }
             Btn(col, "Настройки", ref y, () => SettingsPanel.Open(transform));
-            y += 14f;
+            y += 10f;
+            resetBtn = Btn(col, "Ресет (умереть)", ref y, ResetPlayer, UIKit.Style.Danger);
             var restart = Btn(col, "Начать заново", ref y, () =>
             {
                 Time.timeScale = 1f; GameInput.Blocked = false;
@@ -91,14 +92,28 @@ namespace FPS
 
         Button Btn(RectTransform parent, string label, ref float y, System.Action a, UIKit.Style style = UIKit.Style.Normal)
         {
-            var b = UIKit.Button(parent, label, a, style, style == UIKit.Style.Primary ? 30 : 25, true);
-            ((RectTransform)b.transform).SetTop(y, 62f, 90f);
-            y += 70f;
+            var b = UIKit.Button(parent, label, a, style, style == UIKit.Style.Primary ? 28 : 24, true);
+            ((RectTransform)b.transform).SetTop(y, 58f, 90f);
+            y += 65f;
             return b;
         }
 
-        Button teamBtn;
+        Button teamBtn, resetBtn;
         Text teamLabel;
+
+        void ResetPlayer()
+        {
+            var ph = PlayerHealth.Local;
+            if (!ph || ph.IsDead) return;
+            SetOpen(false);
+            ph.KillInstant("Сброс");
+        }
+
+        void RefreshReset()
+        {
+            if (resetBtn)
+                resetBtn.interactable = PlayerHealth.Local && !PlayerHealth.Local.IsDead && !(MatchManager.Instance && MatchManager.Instance.Ended);
+        }
 
         void SwitchTeam()
         {
@@ -160,7 +175,7 @@ namespace FPS
             group.blocksRaycasts = o;
             group.interactable = o;
             if (!o) MenuPanel.CloseAll();
-            else { RefreshNote(); RefreshTeam(); if (sub) sub.text = SubLine(); }
+            else { RefreshNote(); RefreshTeam(); RefreshReset(); if (sub) sub.text = SubLine(); }
             bool matchOver = MatchManager.Instance && MatchManager.Instance.Ended;
             if (!matchOver && !Net.Active) Time.timeScale = o ? 0f : 1f; // a network match never pauses
             Cursor.lockState = o ? CursorLockMode.None : CursorLockMode.Locked;
@@ -173,6 +188,7 @@ namespace FPS
         void Update()
         {
             if (open && teamBtn) RefreshTeam(); // the cooldown counts down while the menu is open
+            if (open) RefreshReset();
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame && !MenuPanel.EscUsedThisFrame && !MenuPanel.AnyOpen)
             {

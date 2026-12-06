@@ -25,7 +25,7 @@ namespace FPS
         Vector2 crossPos;
         readonly RectTransform[] hit = new RectTransform[4];
         readonly Image[] hitImg = new Image[4];
-        Text ammoText, reserveText, modeText, weaponText, slotsText, grenadeText, statsText, lightText, promptText, speedText, fpsText, sprintText;
+        Text ammoText, reserveText, modeText, weaponText, slotsText, grenadeText, hammerText, statsText, lightText, promptText, speedText, fpsText, sprintText;
         readonly System.Collections.Generic.List<Image> crossImgs = new System.Collections.Generic.List<Image>();
         float fpsAcc; int fpsFrames;
         CanvasGroup crossGroup, scopeGroup, promptGroup;
@@ -177,6 +177,9 @@ namespace FPS
             slotsText.color = new Color(1f, 1f, 1f, 0.6f);
             grenadeText = Label("Grenades", transform, new Vector2(1f, 0f), new Vector2(-50f, 218f), new Vector2(300f, 26f), 20, TextAnchor.LowerRight);
             grenadeText.color = new Color(0.75f, 1f, 0.6f, 0.9f);
+            hammerText = Label("Hammer", transform, new Vector2(1f, 0f), new Vector2(-50f, 246f), new Vector2(360f, 26f), 20, TextAnchor.LowerRight);
+            hammerText.fontStyle = FontStyle.Bold;
+            hammerText.enabled = false;
 
             fpsText = Label("Fps", transform, new Vector2(0f, 1f), new Vector2(16f, -12f), new Vector2(200f, 26f), 18, TextAnchor.UpperLeft);
             fpsText.color = new Color(0.6f, 1f, 0.6f, 0.85f);
@@ -355,6 +358,26 @@ namespace FPS
                 bool onP = weapon.weaponName == p;
                 slotsText.text = (onP ? "<b>1  " + p + "</b>" : "1  " + p) + "      " + (!onP ? "<b>2  " + sc + "</b>" : "2  " + sc);
                 grenadeText.text = "Гранаты  " + new string('●', loadout.grenades) + new string('○', Mathf.Max(0, loadout.maxGrenades - loadout.grenades));
+            }
+
+            if (hammerText)
+            {
+                bool showHammer = melee && melee.IsHammer;
+                hammerText.enabled = showHammer;
+                if (showHammer)
+                {
+                    float cd = melee.HammerCooldownLeft;
+                    if (cd > 0.05f)
+                    {
+                        hammerText.text = $"[{K(BindAction.Melee)}] МОЛОТ  {cd:0.0} с";
+                        hammerText.color = new Color(1f, 0.52f, 0.22f, 0.9f);
+                    }
+                    else
+                    {
+                        hammerText.text = $"[{K(BindAction.Melee)}] МОЛОТ  ГОТОВ";
+                        hammerText.color = new Color(1f, 0.84f, 0.34f, 0.95f);
+                    }
+                }
             }
 
             if (motor) speedText.text = motor.HorizontalSpeed > 0.3f ? $"{motor.HorizontalSpeed:0.0} м/с" : "";

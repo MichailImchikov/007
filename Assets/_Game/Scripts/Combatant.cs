@@ -25,6 +25,10 @@ namespace FPS
         public AbilityUser abilities;
         /// <summary>Time of the last shot fired (reveals invisible shooters).</summary>
         public float lastShotTime = -99f;
+        /// <summary>Time of the last wall/structure breach (reveals the breacher on the minimap).</summary>
+        public float lastBreachTime = -99f;
+        /// <summary>World position of the last wall/structure breach.</summary>
+        public Vector3 lastBreachPos;
 
         /// <summary>Network entity id (0 = not networked). Players: 1 + clientId, bots: 1000+.</summary>
         public int netId;

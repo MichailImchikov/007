@@ -38,6 +38,13 @@ namespace FPS
         Quaternion restRot;
         Transform wobbleTarget;
         bool restSaved;
+        Vector3 savedObjPos;
+        Quaternion savedObjRot;
+        bool savedHadRb, savedRbKin;
+        Transform[] pieceParents;
+        Vector3[] pieceLocalPos;
+        Quaternion[] pieceLocalRot;
+        readonly List<Mesh> spawnedMeshes = new List<Mesh>();
 
         void Awake()
         {
@@ -53,6 +60,26 @@ namespace FPS
             mpb = new MaterialPropertyBlock();
             wobbleTarget = pieces != null && pieces.Length > 0 && pieces[0] ? pieces[0].parent : transform;
             if (GetComponent<Rigidbody>()) wobbleTarget = null; // physics props move on their own
+            if (pieces != null && pieces.Length > 0)
+            {
+                pieceParents = new Transform[pieces.Length];
+                pieceLocalPos = new Vector3[pieces.Length];
+                pieceLocalRot = new Quaternion[pieces.Length];
+                for (int i = 0; i < pieces.Length; i++)
+                {
+                    if (!pieces[i]) continue;
+                    pieceParents[i] = pieces[i].parent;
+                    pieceLocalPos[i] = pieces[i].localPosition;
+                    pieceLocalRot[i] = pieces[i].localRotation;
+                }
+            }
+        }
+
+        void OnDestroy()
+        {
+            WorldDestruction.ClearCoverCracks(this);
+            foreach (var m in spawnedMeshes) if (m) Destroy(m);
+            spawnedMeshes.Clear();
         }
 
         void OnEnable() => All.Add(this);
@@ -81,24 +108,39 @@ namespace FPS
 
         public DamageResult TakeDamage(DamageInfo info)
         {
-            if (Broken) return default;
+            if (Broken || !WorldDestruction.Active) return default;
             if (Net.IsClient && netId != 0)
             {
                 // the host owns cover health: show the splinters now, the host decides when it breaks
                 NetGame.SendCoverDamage(this, info);
                 HitFX(info);
                 wobble = Mathf.Min(1f, wobble + 0.3f);
+                float cProg = 1f - Mathf.Clamp01(Health / maxHealth);
+                float cRad = Mathf.Max(0.45f, Mathf.Min(1.25f, col ? col.bounds.size.magnitude * 0.42f : 0.7f));
+                WorldDestruction.RecordCoverCrack(this, tintRenderers, info.point, cRad, cProg, false, baseColor);
                 return default;
             }
-            float amount = info.amount;
-            if (info.weapon == "Граната" || info.weapon == "Ягодичная ракета") amount *= 1.6f; // explosives shred cover
-            if (kind == Kind.Sand && (info.weapon == "Нож" || info.weapon == "Меч")) amount *= 1.5f;
+            bool isBlast = info.weapon == "Граната" || info.weapon == "Ягодичная ракета"
+                        || info.weapon == AbilityDB.OrbitalBeamWeapon || info.weapon == AbilityDB.BlackHoleWeapon;
+            float mult = WorldDestruction.GetWeaponMultiplier(info.weapon, kind == Kind.Wood ? DestructMaterial.Wood : DestructMaterial.PlasterBrick, isBlast);
+            float amount = info.amount * mult;
             Health -= amount;
             wobble = Mathf.Min(1f, wobble + Mathf.Clamp(amount / 40f, 0.15f, 1f));
             if (!info.fromNetwork) HitFX(info);
             UpdateTint();
+            if (Health > 0f)
+            {
+                float prog = 1f - Mathf.Clamp01(Health / maxHealth);
+                bool heat = isBlast || info.weapon == "Лазерный взгляд";
+                float crackR = Mathf.Max(0.45f, Mathf.Min(1.25f, col ? col.bounds.size.magnitude * 0.42f : 0.7f));
+                WorldDestruction.RecordCoverCrack(this, tintRenderers, info.point, crackR, prog, heat, baseColor);
+            }
             NetGame.CoverChanged(this);
-            if (Health <= 0f) Break(info.direction.sqrMagnitude > 0.01f ? info.direction : Vector3.down, info.point);
+            if (Health <= 0f)
+            {
+                Break(info.direction.sqrMagnitude > 0.01f ? info.direction : Vector3.down, info.point);
+                WorldDestruction.NotifyBreach(info.attacker, info.point);
+            }
             return default; // not "applied": cover hits don't show hitmarkers
         }
 
@@ -117,6 +159,7 @@ namespace FPS
             if (h < Health - 0.5f) wobble = Mathf.Min(1f, wobble + 0.25f);
             Health = h;
             UpdateTint();
+            WorldDestruction.UpdateCoverCrackProgress(this, 1f - Mathf.Clamp01(Health / maxHealth));
         }
 
         void UpdateTint()
@@ -143,24 +186,42 @@ namespace FPS
             if (Broken) return;
             Broken = true;
             Health = 0f;
+            WorldDestruction.ClearCoverCracks(this);
             NetGame.CoverBroken(this, dir, point);
             Bounds b = col ? col.bounds : new Bounds(transform.position, Vector3.one);
             LoosenStackAbove(b);
 
             if (col) col.enabled = false;
             if (obstacle) obstacle.enabled = false;
+            FX.PruneFloatingDecals(b);
+            WorldDestruction.NotifyStructureBrokenAbove(b);
+            savedObjPos = transform.position;
+            savedObjRot = transform.rotation;
             var rb = GetComponent<Rigidbody>();
-            if (rb) { rb.isKinematic = true; rb.detectCollisions = false; }
+            if (rb) { savedHadRb = true; savedRbKin = rb.isKinematic; rb.isKinematic = true; rb.detectCollisions = false; }
 
+            Collider playerCol = PlayerHealth.Local && PlayerHealth.Local.motor ? PlayerHealth.Local.motor.Controller : null;
             var debris = new List<Rigidbody>();
-            if (pieces != null && pieces.Length > 0)
+            var targetPos = new List<Vector3>();
+            var targetRot = new List<Quaternion>();
+            var isPrebuilt = pieces != null && pieces.Length > 0;
+
+            if (isPrebuilt)
             {
                 foreach (var p in pieces)
                 {
                     if (!p) continue;
+                    targetPos.Add(p.position);
+                    targetRot.Add(p.rotation);
                     p.SetParent(null, true);
-                    var bc = p.gameObject.AddComponent<BoxCollider>();
-                    var prb = p.gameObject.AddComponent<Rigidbody>();
+                    p.gameObject.layer = WorldDestruction.DebrisLayer;
+                    var bc = p.gameObject.GetComponent<BoxCollider>();
+                    if (!bc) bc = p.gameObject.AddComponent<BoxCollider>();
+                    bc.enabled = true;
+                    if (playerCol) Physics.IgnoreCollision(bc, playerCol, true);
+                    var prb = p.gameObject.GetComponent<Rigidbody>();
+                    if (!prb) prb = p.gameObject.AddComponent<Rigidbody>();
+                    prb.isKinematic = false;
                     prb.mass = 4f;
                     debris.Add(prb);
                 }
@@ -168,16 +229,18 @@ namespace FPS
             else
             {
                 if (visual) visual.enabled = false;
-                SpawnChunks(b, debris);
+                SpawnVoronoiChunks(point, debris, targetPos, targetRot, playerCol);
             }
 
             foreach (var d in debris)
             {
-                Vector3 away = (d.position - point); away.y = Mathf.Abs(away.y) + 0.4f;
-                d.linearVelocity = (dir.normalized * 2.5f + away.normalized * Random.Range(1.5f, 4f)) * (kind == Kind.Sand ? 0.5f : 1f);
-                d.angularVelocity = Random.insideUnitSphere * 8f;
-                var snd = d.gameObject.AddComponent<PhysicsDebris>();
+                Vector3 away = (d.position - point); away.y = Mathf.Abs(away.y) + 0.45f;
+                d.linearVelocity = (dir.normalized * 3.5f + away.normalized * Random.Range(2.8f, 6.2f)) * (kind == Kind.Sand ? 0.6f : 1.15f);
+                d.angularVelocity = Random.insideUnitSphere * 10f;
+                var snd = d.gameObject.GetComponent<PhysicsDebris>();
+                if (!snd) snd = d.gameObject.AddComponent<PhysicsDebris>();
                 snd.sound = kind == Kind.Wood ? Sfx.ImpactConcrete : Sfx.Land; snd.volume = 0.25f; snd.maxSounds = 1;
+                snd.ResetSounds();
             }
 
             Vector3 c = b.center;
@@ -195,36 +258,66 @@ namespace FPS
                 ProcAudio.PlayAt(Sfx.SandBreak, c, 0.9f, 0.1f);
             }
             AIEvents.Emit(c, 15f, null);
-            StartCoroutine(CleanUp(debris));
+            StartCoroutine(ReassembleRoutine(debris, targetPos, targetRot, isPrebuilt, c));
         }
 
-        void SpawnChunks(Bounds b, List<Rigidbody> outList)
+        void SpawnVoronoiChunks(Vector3 hitPoint, List<Rigidbody> outList, List<Vector3> targetPos, List<Quaternion> targetRot, Collider playerCol)
         {
-            Material m = visual ? visual.sharedMaterial : null;
-            Vector3 size = transform.lossyScale;
-            int n = 3;
-            Vector3 cell = size / n;
-            for (int x = 0; x < n; x++)
-                for (int y = 0; y < n; y++)
-                    for (int z = 0; z < n; z++)
-                    {
-                        if (Random.value < 0.35f) continue;
-                        // planks: flatten each chunk along a random axis
-                        Vector3 s = cell * 0.92f;
-                        int ax = Random.Range(0, 3);
-                        s[ax] *= 0.3f;
-                        var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                        go.name = "Debris";
-                        go.transform.position = transform.TransformPoint(new Vector3((x + 0.5f) / n - 0.5f, (y + 0.5f) / n - 0.5f, (z + 0.5f) / n - 0.5f));
-                        go.transform.rotation = transform.rotation * Quaternion.Euler(Random.Range(-15f, 15f), Random.Range(-15f, 15f), Random.Range(-15f, 15f));
-                        go.transform.localScale = s;
-                        var r = go.GetComponent<Renderer>();
-                        r.sharedMaterial = m;
-                        r.SetPropertyBlock(mpb);
-                        var rb = go.AddComponent<Rigidbody>();
-                        rb.mass = 1.2f;
-                        outList.Add(rb);
-                    }
+            Material outerMat = visual ? visual.sharedMaterial : null;
+            Material innerMat = FractureMeshGen.GetInteriorMaterial(kind == Kind.Wood ? DestructMaterial.Wood : DestructMaterial.PlasterBrick, baseColor);
+            Vector3 ls = transform.lossyScale;
+            Vector3 absScale = new Vector3(Mathf.Max(0.01f, Mathf.Abs(ls.x)), Mathf.Max(0.01f, Mathf.Abs(ls.y)), Mathf.Max(0.01f, Mathf.Abs(ls.z)));
+            Bounds localB = col is BoxCollider bc ? new Bounds(bc.center, bc.size) : new Bounds(Vector3.zero, Vector3.one);
+            Bounds origMetric = new Bounds(Vector3.Scale(localB.center, absScale), Vector3.Scale(localB.size, absScale));
+            Vector3 metricImpact = Vector3.Scale(transform.InverseTransformPoint(hitPoint), absScale);
+
+            var shards = FractureMeshGen.GenerateVoronoiShards(origMetric, origMetric.min, origMetric.max, metricImpact, 12, GetHashCode() ^ (int)(Time.time * 100f));
+            Vector3 signScale = new Vector3(ls.x < 0 ? -1f : 1f, ls.y < 0 ? -1f : 1f, ls.z < 0 ? -1f : 1f);
+
+            for (int i = 0; i < shards.Count; i++)
+            {
+                var sd = shards[i];
+                spawnedMeshes.Add(sd.mesh);
+                Vector3 localFromMetric = new Vector3(
+                    sd.metricCentroid.x / absScale.x * signScale.x,
+                    sd.metricCentroid.y / absScale.y * signScale.y,
+                    sd.metricCentroid.z / absScale.z * signScale.z);
+                Vector3 wp = transform.TransformPoint(localFromMetric);
+                Quaternion wr = transform.rotation;
+
+                var go = new GameObject("Debris");
+                go.layer = WorldDestruction.DebrisLayer;
+                go.AddComponent<WorldChunkTag>();
+                go.transform.SetPositionAndRotation(wp, wr);
+                go.transform.localScale = Vector3.one * 0.90f;
+                go.AddComponent<MeshFilter>().sharedMesh = sd.mesh;
+                var r = go.AddComponent<MeshRenderer>();
+                r.sharedMaterials = new[] { outerMat ? outerMat : innerMat, innerMat };
+                r.SetPropertyBlock(mpb);
+
+                Collider c;
+                float minSide = Mathf.Min(sd.size.x, Mathf.Min(sd.size.y, sd.size.z));
+                if (minSide >= 0.025f && sd.mesh.vertexCount >= 4)
+                {
+                    var mc = go.AddComponent<MeshCollider>();
+                    mc.sharedMesh = sd.mesh;
+                    mc.convex = true;
+                    c = mc;
+                }
+                else
+                {
+                    var box = go.AddComponent<BoxCollider>();
+                    box.size = Vector3.Max(sd.size, Vector3.one * 0.03f);
+                    c = box;
+                }
+                if (playerCol) Physics.IgnoreCollision(c, playerCol, true);
+
+                var drb = go.AddComponent<Rigidbody>();
+                drb.mass = Mathf.Clamp(sd.approxVolume * 8f, 0.5f, 8f);
+                outList.Add(drb);
+                targetPos.Add(wp);
+                targetRot.Add(wr);
+            }
         }
 
         void LoosenStackAbove(Bounds b)
@@ -251,22 +344,121 @@ namespace FPS
             wobbleTarget = null;
         }
 
-        IEnumerator CleanUp(List<Rigidbody> debris)
+        IEnumerator ReassembleRoutine(List<Rigidbody> debris, List<Vector3> targetPos, List<Quaternion> targetRot, bool isPrebuilt, Vector3 center)
         {
-            yield return new WaitForSeconds(7f + Random.value * 2f);
-            float t = 0f;
-            var scales = new List<Vector3>();
-            foreach (var d in debris) scales.Add(d ? d.transform.localScale : Vector3.zero);
-            while (t < 1f)
+            yield return new WaitForSeconds(10.5f + Random.value * 1.5f);
+
+            float tele = 0f;
+            while (tele < 0.55f)
             {
-                t += Time.deltaTime / 1.2f;
+                tele += Time.deltaTime;
                 for (int i = 0; i < debris.Count; i++)
-                    if (debris[i]) debris[i].transform.localScale = scales[i] * (1f - t);
+                {
+                    var d = debris[i];
+                    if (!d) continue;
+                    d.AddForce(Vector3.up * (1.2f * d.mass * Time.deltaTime), ForceMode.Impulse);
+                    d.transform.position += Random.insideUnitSphere * (0.012f * (tele / 0.55f));
+                }
                 yield return null;
             }
-            foreach (var d in debris) if (d) Destroy(d.gameObject);
-            if (pieces != null && pieces.Length > 0 && transform.parent) Destroy(transform.parent.gameObject);
-            else Destroy(gameObject);
+
+            var startPos = new Vector3[debris.Count];
+            var startRot = new Quaternion[debris.Count];
+            var liftPos = new Vector3[debris.Count];
+            var ctrl1 = new Vector3[debris.Count];
+            var ctrl2 = new Vector3[debris.Count];
+
+            for (int i = 0; i < debris.Count; i++)
+            {
+                var d = debris[i];
+                if (!d) continue;
+                var c = d.GetComponent<Collider>();
+                if (c) c.enabled = false;
+                d.linearVelocity = Vector3.zero;
+                d.angularVelocity = Vector3.zero;
+                d.isKinematic = true;
+                startPos[i] = d.transform.position;
+                startRot[i] = d.transform.rotation;
+                liftPos[i] = startPos[i] + Vector3.up * Random.Range(0.45f, 0.85f);
+                Vector3 mid = Vector3.Lerp(liftPos[i], targetPos[i], 0.5f);
+                Vector3 tangent = Vector3.Cross(Vector3.up, (targetPos[i] - startPos[i]).sqrMagnitude > 0.01f ? (targetPos[i] - startPos[i]).normalized : Vector3.forward);
+                if (tangent.sqrMagnitude < 0.01f) tangent = Vector3.right;
+                float swirl = (i % 2 == 0 ? 1f : -1f) * Random.Range(0.25f, 0.6f);
+                ctrl1[i] = Vector3.Lerp(liftPos[i], mid, 0.55f) + Vector3.up * 0.5f + tangent * swirl;
+                ctrl2[i] = Vector3.Lerp(mid, targetPos[i], 0.6f) + Vector3.up * 0.3f - tangent * (swirl * 0.4f);
+            }
+
+            float fly = 0f;
+            while (fly < 1.85f)
+            {
+                fly += Time.deltaTime;
+                float u = Mathf.Clamp01(fly / 1.85f);
+                for (int i = 0; i < debris.Count; i++)
+                {
+                    var d = debris[i];
+                    if (!d) continue;
+                    float stagger = debris.Count > 1 ? (i / (float)(debris.Count - 1)) * 0.32f : 0f;
+                    float su = Mathf.Clamp01((u - stagger) / Mathf.Max(0.05f, 1f - stagger));
+                    if (su <= 0f) continue;
+
+                    if (su < 0.22f)
+                    {
+                        float p = Anim.Smooth(su / 0.22f);
+                        d.transform.position = Vector3.Lerp(startPos[i], liftPos[i], p);
+                        d.transform.rotation = Quaternion.Slerp(startRot[i], targetRot[i], p * 0.25f);
+                        if (!isPrebuilt) d.transform.localScale = Vector3.one * Mathf.Lerp(0.90f, 0.94f, p);
+                    }
+                    else if (su < 0.92f)
+                    {
+                        float p = Anim.Smooth((su - 0.22f) / 0.70f);
+                        float it = 1f - p;
+                        d.transform.position = (it * it * it) * liftPos[i] +
+                                               (3f * it * it * p) * ctrl1[i] + (3f * it * p * p) * ctrl2[i] + (p * p * p) * targetPos[i];
+                        d.transform.rotation = Quaternion.Slerp(startRot[i], targetRot[i], 0.25f + p * 0.75f);
+                        if (!isPrebuilt) d.transform.localScale = Vector3.one * Mathf.Lerp(0.94f, 1.0f, p);
+                    }
+                    else
+                    {
+                        d.transform.position = targetPos[i];
+                        d.transform.rotation = targetRot[i];
+                        if (!isPrebuilt) d.transform.localScale = Vector3.one;
+                    }
+                }
+                yield return null;
+            }
+
+            if (isPrebuilt)
+            {
+                for (int i = 0; i < pieces.Length; i++)
+                {
+                    var p = pieces[i];
+                    if (!p) continue;
+                    var pc = p.GetComponent<Collider>(); if (pc) Destroy(pc);
+                    var prb = p.GetComponent<Rigidbody>(); if (prb) Destroy(prb);
+                    p.SetParent(pieceParents[i], false);
+                    p.localPosition = pieceLocalPos[i];
+                    p.localRotation = pieceLocalRot[i];
+                }
+            }
+            else
+            {
+                foreach (var d in debris) if (d) Destroy(d.gameObject);
+                foreach (var m in spawnedMeshes) if (m) Destroy(m);
+                spawnedMeshes.Clear();
+            }
+
+            transform.SetPositionAndRotation(savedObjPos, savedObjRot);
+            Broken = false;
+            Health = maxHealth;
+            UpdateTint();
+            if (visual) visual.enabled = true;
+            if (col) col.enabled = true;
+            if (obstacle) obstacle.enabled = true;
+            if (savedHadRb && TryGetComponent<Rigidbody>(out var ownRb))
+            {
+                ownRb.isKinematic = savedRbKin;
+                ownRb.detectCollisions = true;
+            }
         }
     }
 }

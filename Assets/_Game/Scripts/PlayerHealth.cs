@@ -33,6 +33,8 @@ namespace FPS
         /// <summary>The body falls forward (executions) instead of backwards.</summary>
         public bool DeadForward { get; private set; }
         public bool BeingExecuted => execT >= 0f;
+        public const float FreeFallDeathSeconds = 5f;
+        public float FreeFallTime => freeFallTime;
 
         /// <summary>Raised on every hit: world position of the source, damage amount.</summary>
         public event Action<Vector3, float> Damaged;
@@ -40,7 +42,7 @@ namespace FPS
 
         Combatant self;
         AbilityUser abilities;
-        float lastHit = -99f, deathTimer, deathT, protectTimer, execT = -1f;
+        float lastHit = -99f, deathTimer, deathT, protectTimer, execT = -1f, freeFallTime;
         Combatant executor;
         bool execKilled;
         Vector3 startPos;
@@ -69,6 +71,7 @@ namespace FPS
             MiniMap.Ensure();
             PauseMenu.Ensure();
             AbilitySpawner.Ensure();
+            WorldDestruction.Ensure();
             GameInput.Blocked = false;
         }
 
@@ -153,11 +156,23 @@ namespace FPS
             Died?.Invoke();
         }
 
+        public void KillInstant(string weaponReason)
+        {
+            if (IsDead || (MatchManager.Instance && MatchManager.Instance.Ended)) return;
+            freeFallTime = 0f;
+            execT = -1f;
+            protectTimer = 0f;
+            Die(new DamageInfo { amount = maxHealth * 10f, attacker = self, weapon = weaponReason, direction = Vector3.down, point = transform.position });
+            deathTimer = SkyArena.Active ? 0.15f : respawnDelay;
+        }
+
         public void Respawn()
         {
             Vector3 pos = startPos;
             float yaw = startYaw;
             if (MatchManager.Instance && MatchManager.Instance.GetSpawn(self, out var p, out var r)) { pos = p; yaw = r.eulerAngles.y; }
+            WorldDestruction.EnsureSolidGroundAt(pos);
+            freeFallTime = 0f;
             motor.Locked = false;
             motor.Teleport(pos + Vector3.up * 0.05f);
             playerCam.Locked = false;
@@ -268,6 +283,22 @@ namespace FPS
                                   && (!ObjectiveMode.Current || ObjectiveMode.Current.CanRespawn(self)); // one life per round
                 if (deathTimer <= 0f && canRespawn) Respawn();
                 return;
+            }
+            bool falling = motor && !motor.IsGrounded && !motor.Locked && !motor.IsNoclip && !motor.IsWallRunning
+                        && !motor.IsVaulting && !motor.IsPulled && motor.Velocity.y < -0.5f
+                        && !SkyArena.IsGunner(self) && !MiniGames.Busy(self) && !CarRace.InRace(self);
+            if (falling)
+            {
+                freeFallTime += dt;
+                if (freeFallTime >= FreeFallDeathSeconds)
+                {
+                    KillInstant("Падение");
+                    return;
+                }
+            }
+            else
+            {
+                freeFallTime = 0f;
             }
             if (Time.time - lastHit > regenDelay && Health < maxHealth)
                 Health = Mathf.Min(maxHealth, Health + regenRate * dt);

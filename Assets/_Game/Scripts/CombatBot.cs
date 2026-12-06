@@ -796,6 +796,11 @@ namespace FPS
                 {
                     var tag = hit.collider.GetComponentInParent<SurfaceTag>();
                     FX.Ensure().Impact(hit, tag ? tag.kind : SurfaceKind.Concrete, hit.rigidbody == null && d == null);
+                    if (d == null)
+                    {
+                        float falloff = Mathf.Lerp(1f, 0.6f, Mathf.InverseLerp(prefDist * 1.5f, prefDist * 4f, hit.distance));
+                        WorldDestruction.OnHit(hit, Mathf.Round(dmg * falloff * dmgMul * 0.45f), dir, combatant, weaponName);
+                    }
                 }
                 if (hit.rigidbody && !hit.rigidbody.isKinematic) hit.rigidbody.AddForceAtPosition(dir * 3f, hit.point, ForceMode.Impulse);
             }

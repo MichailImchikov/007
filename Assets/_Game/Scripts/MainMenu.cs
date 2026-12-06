@@ -19,6 +19,8 @@ namespace FPS
 
         public static readonly MapEntry[] Maps =
         {
+            new MapEntry { scene = "Map_House", title = "РЕЗИДЕНЦИЯ", tag = "Трёхэтажный особняк · молот и полное разрушение", accent = new Color(0.96f, 0.56f, 0.16f), size = "БОЛЬШАЯ",
+                           desc = "Тактический особняк с гаражом, бильярдной, библиотекой, серверной и пентхаусом. Разрушаются все стены и перекрытия между этажами. Вместо ножа — штурмовой молот (пролом с 1 удара, кд 4 с). Пролом стены высвечивает бойца на мини-карте." },
             new MapEntry { scene = "Map_Port", title = "ПОРТ", tag = "Контейнерный терминал · средняя дистанция", accent = new Color(0.25f, 0.6f, 0.95f), size = "СРЕДНЯЯ",
                            desc = "Лабиринт контейнеров, линия на крышах вдоль востока, кран и склад в центре. Фланги через западный лабиринт." },
             new MapEntry { scene = "Map_Town", title = "ГОРОДОК", tag = "Пустынный город · три линии", accent = new Color(0.95f, 0.65f, 0.25f), size = "СРЕДНЯЯ",
@@ -257,6 +259,8 @@ namespace FPS
             var cards = new List<UIButtonFx>();
             Text desc = null, title = null;
             Image accentBar = null;
+            RawImage previewImg = null;
+            System.Action refreshDestruct = null;
 
             var grid = UIKit.Rect("Maps", body);
             UIKit.Span(grid, 0f, 0f, 0.6f, 1f);
@@ -291,26 +295,42 @@ namespace FPS
                 cards.Add(b.GetComponent<UIButtonFx>());
             }
 
-            // ---- right: description + match settings
+            // ---- right: map preview image + description + match settings
             var right = UIKit.Panel(body, "Side", UIKit.Card, 12).rectTransform;
             UIKit.Span(right, 0.615f, 0f, 1f, 1f);
             right.offsetMin = new Vector2(0f, 84f);
             accentBar = UIKit.Solid(right, "Accent", Color.white);
             accentBar.rectTransform.SetTop(0f, 4f, 14f);
-            title = UIKit.Label(right, "", 46, TextAnchor.UpperLeft, UIKit.TextC, true);
-            title.rectTransform.SetTop(24f, 60f, 28f);
-            desc = UIKit.Label(right, "", 20, TextAnchor.UpperLeft, UIKit.TextDim);
-            desc.rectTransform.SetTop(86f, 110f, 28f);
+
+            var previewFrame = UIKit.Solid(right, "MapPreviewFrame", new Color(0.04f, 0.05f, 0.07f, 1f));
+            previewFrame.rectTransform.SetTop(16f, 214f, 24f);
+            previewFrame.gameObject.AddComponent<RectMask2D>();
+            var previewRT = UIKit.Rect("MapPreview", previewFrame.transform);
+            UIKit.Fill(previewRT);
+            previewImg = previewRT.gameObject.AddComponent<RawImage>();
+            previewImg.raycastTarget = false;
+            var arf = previewRT.gameObject.AddComponent<AspectRatioFitter>();
+            arf.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            arf.aspectRatio = 16f / 9f;
+
+            title = UIKit.Label(right, "", 40, TextAnchor.UpperLeft, UIKit.TextC, true);
+            title.rectTransform.SetTop(238f, 48f, 24f);
+            desc = UIKit.Label(right, "", 18, TextAnchor.UpperLeft, UIKit.TextDim);
+            desc.rectTransform.SetTop(284f, 82f, 24f);
             var listHolder = UIKit.Rect("Settings", right);
-            UIKit.Fill(listHolder, 14f, 10f, 14f, 206f);
+            UIKit.Fill(listHolder, 14f, 10f, 14f, 372f);
             var list = UIKit.ScrollList(listHolder, 6f);
             UIKit.Header(list, "Настройки матча");
             Text modeHint = null;
             UIKit.SelectorRow(list, "Режим", RuleNames.Length, () => rules, i => { rules = i; if (modeHint) modeHint.text = RuleHint(rules); }, i => RuleNames[i]);
-            UIKit.SelectorRow(list, "Боты", 13, () => MatchSettings.botCount - 1, i => MatchSettings.botCount = i + 1, i => (i + 1).ToString());
+            UIKit.SelectorRow(list, "Боты", 14, () => MatchSettings.botCount, i => MatchSettings.botCount = i, i => i.ToString());
             UIKit.SelectorRow(list, "Сложность", 3, () => MatchSettings.difficulty, i => MatchSettings.difficulty = i, i => DiffNames[i]);
             UIKit.SelectorRow(list, "Лимит убийств", 20, () => MatchSettings.killLimit / 5 - 1, i => MatchSettings.killLimit = (i + 1) * 5, i => ((i + 1) * 5).ToString());
             UIKit.SelectorRow(list, "Время", 6, () => Mathf.Clamp(Mathf.RoundToInt(MatchSettings.timeLimit / 300f) - 1, 0, 5), i => MatchSettings.timeLimit = (i + 1) * 300f, i => ((i + 1) * 5) + " мин");
+            refreshDestruct = UIKit.SelectorRow(list, "Разрушаемость", 2,
+                () => (Maps[selectedMap].scene == "ShootingRange" || Maps[selectedMap].scene == WorldDestruction.HouseSceneName || MatchSettings.destructibleWorld) ? 1 : 0,
+                i => { if (Maps[selectedMap].scene != "ShootingRange" && Maps[selectedMap].scene != WorldDestruction.HouseSceneName) MatchSettings.destructibleWorld = i == 1; },
+                i => Maps[selectedMap].scene == "ShootingRange" ? "Вкл (полигон)" : Maps[selectedMap].scene == WorldDestruction.HouseSceneName ? "Вкл (карта)" : (i == 1 ? "Вкл" : "Выкл"));
             var loadRow = UIKit.Row(list, 58f);
             UIKit.RowLabel(loadRow, "Оружие");
             Button lb = null;
@@ -340,11 +360,26 @@ namespace FPS
                 var m = Maps[selectedMap];
                 for (int i = 0; i < cards.Count; i++) cards[i].Selected = shown[i] == selectedMap;
                 title.text = m.title;
-                title.fontSize = m.title.Length > 14 ? 34 : 46; // long names stay on one line above the description
+                title.fontSize = m.title.Length > 14 ? 30 : 38; // long names stay on one line above the description
                 desc.text = m.desc;
                 accentBar.color = m.accent;
+                var thumb = LoadMapThumb(SceneOf(m));
+                previewImg.texture = thumb;
+                previewImg.enabled = thumb != null;
+                refreshDestruct?.Invoke();
             }
             Select();
+        }
+
+        static readonly Dictionary<string, Texture2D> thumbCache = new Dictionary<string, Texture2D>();
+
+        static Texture2D LoadMapThumb(string sceneName)
+        {
+            if (string.IsNullOrEmpty(sceneName)) return null;
+            if (thumbCache.TryGetValue(sceneName, out var cached)) return cached;
+            var tex = Resources.Load<Texture2D>("MapThumbs/" + sceneName);
+            thumbCache[sceneName] = tex;
+            return tex;
         }
 
         /// <summary>The scene an entry plays: its own, or its fallback when its own is not in the build (asset pack removed).</summary>

@@ -286,14 +286,21 @@ namespace FPS
             IDamageable d = hb ? hb.Owner : hit.collider.GetComponent<IDamageable>();
             // damage in 0.1 s chunks: same damage per second, ten network messages a second instead of one per frame
             dmgT += dt;
-            if (d != null && dmgT >= 0.1f)
+            if (dmgT >= 0.1f)
             {
                 // a bot's beam is gentler: it never leaves its target
                 float amount = LaserDps * dmgT * (isPlayer ? 1f : 0.5f);
                 dmgT = 0f;
-                var res = d.TakeDamage(new DamageInfo { amount = amount, point = hit.point, normal = hit.normal, direction = dir, attacker = by, weapon = weapon });
-                bool mine = by && by == (PlayerHealth.Local ? PlayerHealth.Local.GetComponent<Combatant>() : null);
-                if (res.applied && mine && HUD.Instance && res.killed) { HUD.Instance.ShowHitmarker(true, false); HUD.Instance.RegisterHit(true); ProcAudio.Play(Sfx.Kill, 0.5f); }
+                if (d != null)
+                {
+                    var res = d.TakeDamage(new DamageInfo { amount = amount, point = hit.point, normal = hit.normal, direction = dir, attacker = by, weapon = weapon });
+                    bool mine = by && by == (PlayerHealth.Local ? PlayerHealth.Local.GetComponent<Combatant>() : null);
+                    if (res.applied && mine && HUD.Instance && res.killed) { HUD.Instance.ShowHitmarker(true, false); HUD.Instance.RegisterHit(true); ProcAudio.Play(Sfx.Kill, 0.5f); }
+                }
+                else
+                {
+                    WorldDestruction.OnHit(hit, amount, dir, by, weapon);
+                }
             }
             laserFxT -= dt;
             if (laserFxT <= 0f)

@@ -9,7 +9,7 @@ namespace FPS
     {
         static readonly (string scene, string title)[] NetMapsAll =
         {
-            ("Map_Port", "ПОРТ"), ("Map_Town", "ГОРОДОК"), ("Map_Warehouse", "СКЛАД"), ("Map_Plant", "ЗАВОД"), ("Map_Village", "ДЕРЕВНЯ"),
+            ("Map_House", "РЕЗИДЕНЦИЯ"), ("Map_Port", "ПОРТ"), ("Map_Town", "ГОРОДОК"), ("Map_Warehouse", "СКЛАД"), ("Map_Plant", "ЗАВОД"), ("Map_Village", "ДЕРЕВНЯ"),
             ("Map_Flooded", "ЗАТОПЛЕННАЯ ДЕРЕВНЯ"), ("Map_Disco", "ДИСКОТЕКА"), ("Map_DesertBase", "ПУСТЫННАЯ БАЗА"), ("Map_Factory", "ФАБРИКА"),
             ("Map_Downtown", "ДАУНТАУН"), ("Map_Bazaar", "БАЗАР"), ("Map_Suburb", "ПРИГОРОД"), ("Map_Station", "ВОКЗАЛ"),
             ("Map_Depot", "СКЛАД БОЕПРИПАСОВ"), ("Map_Construction", "СТРОЙКА"),
@@ -73,11 +73,16 @@ namespace FPS
             UIKit.SelectorRow(list, "Сеть", WhereNames.Length, () => netWhere, i => { netWhere = i; if (info) info.text = HostInfo(); }, i => WhereNames[i]);
             UIKit.SelectorRow(list, "Режим", NetModeNames.Length, () => netMode, i => netMode = i, i => NetModeNames[i]);
             netMap = Mathf.Clamp(netMap, 0, Mathf.Max(0, NetMaps.Length - 1));
-            UIKit.SelectorRow(list, "Карта", NetMaps.Length, () => netMap, i => netMap = i, i => NetMaps[i].title);
+            System.Action refreshNetDestruct = null;
+            UIKit.SelectorRow(list, "Карта", NetMaps.Length, () => netMap, i => { netMap = i; refreshNetDestruct?.Invoke(); }, i => NetMaps[i].title);
             UIKit.SelectorRow(list, "Боты", 14, () => MatchSettings.botCount, i => MatchSettings.botCount = i, i => i.ToString());
             UIKit.SelectorRow(list, "Сложность ботов", 3, () => MatchSettings.difficulty, i => MatchSettings.difficulty = i, i => DiffNames[i]);
             UIKit.SelectorRow(list, "Лимит убийств", 20, () => MatchSettings.killLimit / 5 - 1, i => MatchSettings.killLimit = (i + 1) * 5, i => ((i + 1) * 5).ToString());
             UIKit.SelectorRow(list, "Время", 6, () => Mathf.Clamp(Mathf.RoundToInt(MatchSettings.timeLimit / 300f) - 1, 0, 5), i => MatchSettings.timeLimit = (i + 1) * 300f, i => ((i + 1) * 5) + " мин");
+            refreshNetDestruct = UIKit.SelectorRow(list, "Разрушаемость", 2,
+                () => (NetMaps.Length > 0 && NetMaps[netMap].scene == WorldDestruction.HouseSceneName) || MatchSettings.destructibleWorld ? 1 : 0,
+                i => { if (NetMaps.Length == 0 || NetMaps[netMap].scene != WorldDestruction.HouseSceneName) MatchSettings.destructibleWorld = i == 1; },
+                i => (NetMaps.Length > 0 && NetMaps[netMap].scene == WorldDestruction.HouseSceneName) ? "Вкл (карта)" : (i == 1 ? "Вкл" : "Выкл"));
 
             info = UIKit.Label(body, HostInfo(), 20, TextAnchor.MiddleLeft, UIKit.TextDim);
             info.rectTransform.anchorMin = Vector2.zero; info.rectTransform.anchorMax = new Vector2(1f, 0f); info.rectTransform.pivot = Vector2.zero;

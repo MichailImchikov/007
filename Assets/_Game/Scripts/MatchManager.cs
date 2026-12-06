@@ -12,12 +12,14 @@ namespace FPS
     /// <summary>Settings chosen in the main menu, carried across scene loads.</summary>
     public static class MatchSettings
     {
-        public static int botCount = 7;
+        public static int botCount = 0;
         public static int difficulty = 1;
         public static int killLimit = 25;
         public static float timeLimit = 600f;
         /// <summary>Rules of the next match (chosen with the map in the main menu).</summary>
         public static GameMode mode = GameMode.Deathmatch;
+        /// <summary>World destructibility (off by default on standard maps; always on for Map_House and ShootingRange).</summary>
+        public static bool destructibleWorld = false;
     }
 
     /// <summary>Appended values only (the mode travels as an int in the network settings).</summary>

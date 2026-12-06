@@ -29,6 +29,7 @@ namespace FPS
         Launcher, Revive,
         ObjState, ObjEvent, ObjAction,
         TeamChange,
+        WorldDamage,
     }
 
     /// <summary>
@@ -49,7 +50,7 @@ namespace FPS
         public static NetGame I { get; private set; }
 
         public const ushort GamePort = 7777;
-        public const int Protocol = 6; // 4: objective modes, internet sessions; 5: team switch (TeamChange) / newer abilities online; 6: both merged, 32-bit CharState flags
+        public const int Protocol = 7; // 4: objective modes, internet sessions; 5: team switch (TeamChange) / newer abilities online; 6: both merged, 32-bit CharState flags; 7: destructibleWorld + WorldDamage
         public const int MaxPlayers = 8;
         const float SendInterval = 0.05f;
         const string RelName = "f7r", UnrelName = "f7u";
@@ -513,7 +514,8 @@ namespace FPS
         }
 
         static bool Relayed(Msg m) => m == Msg.Shot || m == Msg.Grenade || m == Msg.Explosion || m == Msg.Ability
-                                      || m == Msg.DroneSpawn || m == Msg.DroneEnd || m == Msg.DroneReveal || m == Msg.Launcher;
+                                      || m == Msg.DroneSpawn || m == Msg.DroneEnd || m == Msg.DroneReveal || m == Msg.Launcher
+                                      || m == Msg.WorldDamage;
         static bool Targeted(Msg m) => m == Msg.Damage || m == Msg.Exec || m == Msg.Effect || m == Msg.DroneDamage || m == Msg.Revive;
 
         void OnNamed(ulong sender, FastBufferReader reader)
@@ -797,6 +799,16 @@ namespace FPS
                     if (covers.TryGetValue(id, out var d) && d && !d.Broken) d.Break(dir, point);
                     break;
                 }
+                case Msg.WorldDamage:
+                {
+                    Vector3 point = RV(r), normal = RV(r), dir = RV(r);
+                    float amount = r.ReadSingle();
+                    string weapon = r.ReadString();
+                    bool isBlast = r.ReadBoolean();
+                    float radius = r.ReadSingle();
+                    WorldDestruction.ApplyNetworkDamage(point, normal, dir, amount, weapon, isBlast, radius);
+                    break;
+                }
                 default:
                     DispatchDrone(m, r, fromHost);
                     break;
@@ -807,6 +819,7 @@ namespace FPS
         {
             w.Write(MatchSettings.botCount); w.Write(MatchSettings.difficulty); w.Write(MatchSettings.killLimit); w.Write(MatchSettings.timeLimit);
             w.Write((byte)MatchSettings.mode);
+            w.Write(MatchSettings.destructibleWorld);
         }
 
         static void ReadSettings(BinaryReader r)
@@ -816,6 +829,7 @@ namespace FPS
             MatchSettings.killLimit = r.ReadInt32();
             MatchSettings.timeLimit = r.ReadSingle();
             MatchSettings.mode = (GameMode)r.ReadByte();
+            MatchSettings.destructibleWorld = r.ReadBoolean();
         }
 
         IEnumerator BotExecuted(CombatBot bot, Combatant attacker)
@@ -1158,6 +1172,16 @@ namespace FPS
             var w = I.Begin(Msg.CoverBreak);
             w.Write(d.netId); WV(w, dir); WV(w, point);
             I.SendAll(I.End(), true, ulong.MaxValue, true);
+        }
+
+        public static void SendWorldDamage(Vector3 point, Vector3 normal, Vector3 dir, float amount, string weapon, bool isBlast, float radius)
+        {
+            if (!Ok) return;
+            var w = I.Begin(Msg.WorldDamage);
+            WV(w, point); WV(w, normal); WV(w, dir);
+            w.Write(amount); w.Write(weapon ?? "");
+            w.Write(isBlast); w.Write(radius);
+            I.Publish(I.End(), true);
         }
 
         // pickups

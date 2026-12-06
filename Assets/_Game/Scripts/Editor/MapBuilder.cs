@@ -43,6 +43,7 @@ namespace FPS.EditorTools
             BuildPackConstruction();
             BuildPackDesertBase();
             BuildFactory();
+            BuildHouse();
             if (!AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath)) Build();
             SetBuildScenes();
             EditorSceneManager.OpenScene("Assets/Scenes/MainMenu.unity");

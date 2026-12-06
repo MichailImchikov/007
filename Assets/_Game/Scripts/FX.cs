@@ -22,10 +22,11 @@ namespace FPS
 
         ParticleSystem sparks, metalSparks, dust, debris, smoke, fire, bigSmoke;
         Material shellRedMaterial;
-        Transform[] scorches; int scorchIdx;
+        Transform[] scorches; Vector3[] scorchNormals; Collider[] scorchHosts; Vector3[] scorchHostPos; Quaternion[] scorchHostRot; int scorchIdx;
         LineRenderer[] tracers;
         Vector3[] trA, trB; float[] trDist, trTravel; int trIdx;
-        Transform[] decals; int decalIdx;
+        Transform[] decals; Vector3[] decalNormals; Collider[] decalHosts; Vector3[] decalHostPos; Quaternion[] decalHostRot; int decalIdx; int decalCheckCursor;
+        static readonly RaycastHit[] decalProbeHits = new RaycastHit[16];
         Rigidbody[] shells; PhysicsDebris[] shellSnd; int shellIdx;
         readonly Queue<GameObject> droppedMags = new Queue<GameObject>();
         Collider player;
@@ -103,6 +104,10 @@ namespace FPS
             }
 
             decals = new Transform[120];
+            decalNormals = new Vector3[120];
+            decalHosts = new Collider[120];
+            decalHostPos = new Vector3[120];
+            decalHostRot = new Quaternion[120];
             for (int i = 0; i < decals.Length; i++)
             {
                 var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -226,13 +231,136 @@ namespace FPS
 
         void PlaceDecal(RaycastHit hit)
         {
-            var d = decals[decalIdx];
+            var host = hit.collider;
+            if (!host || host.isTrigger || host.gameObject.layer == DebrisLayer) return;
+            if (host.GetComponent<WalkThroughPropTag>() || host.GetComponent<WorldChunkTag>()) return;
+            if (host.attachedRigidbody && !host.attachedRigidbody.isKinematic) return;
+
+            Vector3 n = hit.normal.sqrMagnitude > 1e-4f ? hit.normal.normalized : Vector3.up;
+            Vector3 pos = hit.point + n * 0.004f;
+            Quaternion rot = Quaternion.LookRotation(-n) * Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
+            float scale = Random.Range(0.06f, 0.09f);
+            float r = scale * 0.38f;
+            Vector3 right = rot * Vector3.right;
+            Vector3 up = rot * Vector3.up;
+            if (!HasSolidSurfaceAt(pos, n)
+                || !HasSolidSurfaceAt(pos + right * r, n)
+                || !HasSolidSurfaceAt(pos - right * r, n)
+                || !HasSolidSurfaceAt(pos + up * r, n)
+                || !HasSolidSurfaceAt(pos - up * r, n))
+                return;
+
+            int slot = decalIdx;
+            var d = decals[slot];
             decalIdx = (decalIdx + 1) % decals.Length;
+            decalNormals[slot] = n;
+            decalHosts[slot] = host;
+            decalHostPos[slot] = host.transform.position;
+            decalHostRot[slot] = host.transform.rotation;
             d.gameObject.SetActive(true);
             d.SetParent(transform, false);
-            d.position = hit.point + hit.normal * 0.004f;
-            d.rotation = Quaternion.LookRotation(-hit.normal) * Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
-            d.localScale = Vector3.one * Random.Range(0.06f, 0.09f);
+            d.SetPositionAndRotation(pos, rot);
+            d.localScale = Vector3.one * scale;
+        }
+
+        public static void PruneFloatingDecals(Bounds worldBounds)
+        {
+            if (Instance) Instance.PruneFloatingDecalsInternal(worldBounds);
+        }
+
+        void PruneFloatingDecalsInternal(Bounds worldBounds)
+        {
+            Physics.SyncTransforms();
+
+            if (decals != null)
+            {
+                Bounds b = worldBounds;
+                b.Expand(0.35f);
+                for (int i = 0; i < decals.Length; i++)
+                {
+                    var d = decals[i];
+                    if (!d || !d.gameObject.activeSelf) continue;
+                    if (!b.Contains(d.position)) continue;
+                    if (!IsDecalStillSupported(i))
+                        d.gameObject.SetActive(false);
+                }
+            }
+
+            if (scorches != null)
+            {
+                Bounds sb = worldBounds;
+                sb.Expand(2.0f);
+                for (int i = 0; i < scorches.Length; i++)
+                {
+                    var s = scorches[i];
+                    if (!s || !s.gameObject.activeSelf) continue;
+                    if (!sb.Contains(s.position)) continue;
+                    if (!IsScorchStillSupported(i))
+                        s.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        bool IsDecalStillSupported(int i)
+        {
+            var d = decals[i];
+            if (!d || !d.gameObject.activeSelf) return false;
+            var host = decalHosts != null && i < decalHosts.Length ? decalHosts[i] : null;
+            if (!host || !host.enabled || !host.gameObject.activeInHierarchy) return false;
+            if (host.attachedRigidbody && !host.attachedRigidbody.isKinematic) return false;
+            if ((host.transform.position - decalHostPos[i]).sqrMagnitude > 0.001f ||
+                Quaternion.Angle(host.transform.rotation, decalHostRot[i]) > 0.5f)
+                return false;
+
+            Vector3 p = d.position;
+            Vector3 n = (decalNormals != null && i < decalNormals.Length && decalNormals[i].sqrMagnitude > 1e-4f)
+                ? decalNormals[i] : -d.forward;
+            float r = d.localScale.x * 0.35f;
+            return HasSolidSurfaceAt(p, n)
+                && HasSolidSurfaceAt(p + d.right * r, n)
+                && HasSolidSurfaceAt(p - d.right * r, n)
+                && HasSolidSurfaceAt(p + d.up * r, n)
+                && HasSolidSurfaceAt(p - d.up * r, n);
+        }
+
+        bool IsScorchStillSupported(int i)
+        {
+            var s = scorches[i];
+            if (!s || !s.gameObject.activeSelf) return false;
+            var host = scorchHosts != null && i < scorchHosts.Length ? scorchHosts[i] : null;
+            if (!host || !host.enabled || !host.gameObject.activeInHierarchy) return false;
+            if (host.attachedRigidbody && !host.attachedRigidbody.isKinematic) return false;
+            if ((host.transform.position - scorchHostPos[i]).sqrMagnitude > 0.001f ||
+                Quaternion.Angle(host.transform.rotation, scorchHostRot[i]) > 0.5f)
+                return false;
+
+            Vector3 p = s.position;
+            Vector3 n = (scorchNormals != null && i < scorchNormals.Length && scorchNormals[i].sqrMagnitude > 1e-4f)
+                ? scorchNormals[i] : -s.forward;
+            float r = s.localScale.x * 0.25f;
+            int score = HasSolidSurfaceAt(p, n) ? 2 : 0;
+            if (HasSolidSurfaceAt(p + s.right * r, n)) score++;
+            if (HasSolidSurfaceAt(p - s.right * r, n)) score++;
+            if (HasSolidSurfaceAt(p + s.up * r, n)) score++;
+            if (HasSolidSurfaceAt(p - s.up * r, n)) score++;
+            return score >= 4;
+        }
+
+        static bool HasSolidSurfaceAt(Vector3 point, Vector3 normal)
+        {
+            Vector3 n = normal.sqrMagnitude > 1e-4f ? normal.normalized : Vector3.up;
+            int hits = Physics.RaycastNonAlloc(point + n * 0.05f, -n, decalProbeHits, 0.12f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hits; i++)
+            {
+                var c = decalProbeHits[i].collider;
+                if (!c || c.isTrigger || c.gameObject.layer == DebrisLayer) continue;
+                if (c.GetComponent<WorldChunkTag>() || c.GetComponent<WalkThroughPropTag>()) continue;
+                if (c.GetComponentInParent<Combatant>() || c.GetComponentInParent<CharacterController>() || c.GetComponent<Hitbox>())
+                    continue;
+                if (c.attachedRigidbody && !c.attachedRigidbody.isKinematic) continue;
+                return true;
+            }
+            return false;
         }
 
         public void Tracer(Vector3 from, Vector3 to)
@@ -326,6 +454,10 @@ namespace FPS
             var bl = bigSmoke.limitVelocityOverLifetime; bl.enabled = true; bl.limit = 0.8f; bl.dampen = 0.08f;
             var scorchMat = MakeParticleMat("FX_Scorch", ScorchTex(128, 4), false, Color.white);
             scorches = new Transform[12];
+            scorchNormals = new Vector3[12];
+            scorchHosts = new Collider[12];
+            scorchHostPos = new Vector3[12];
+            scorchHostRot = new Quaternion[12];
             for (int i = 0; i < scorches.Length; i++)
             {
                 var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -364,13 +496,47 @@ namespace FPS
 
             if (onGround)
             {
-                var s = scorches[scorchIdx];
-                scorchIdx = (scorchIdx + 1) % scorches.Length;
-                s.gameObject.SetActive(true);
-                s.position = pos + up * 0.01f;
-                s.rotation = Quaternion.LookRotation(-up) * Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
-                s.localScale = Vector3.one * Random.Range(2.6f, 3.4f);
+                // Ground scorches are placed after WorldDestruction via PlaceScorch so they never float over broken cover/holes
             }
+        }
+
+        public void PlaceScorch(Vector3 hitPoint, Vector3 groundNormal, Collider hostCol)
+        {
+            EnsureExtra();
+            if (!hostCol || !hostCol.enabled || hostCol.isTrigger || hostCol.gameObject.layer == DebrisLayer) return;
+            if (hostCol.GetComponent<WorldChunkTag>() || hostCol.GetComponent<WalkThroughPropTag>()) return;
+            if (hostCol.attachedRigidbody && !hostCol.attachedRigidbody.isKinematic) return;
+
+            Vector3 n = groundNormal.sqrMagnitude > 1e-4f ? groundNormal.normalized : Vector3.up;
+            Quaternion rot = Quaternion.LookRotation(-n) * Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
+            Vector3 right = rot * Vector3.right;
+            Vector3 up = rot * Vector3.up;
+
+            Bounds hb = hostCol.bounds;
+            float spanX = Mathf.Abs(right.x) * hb.size.x + Mathf.Abs(right.y) * hb.size.y + Mathf.Abs(right.z) * hb.size.z;
+            float spanY = Mathf.Abs(up.x) * hb.size.x + Mathf.Abs(up.y) * hb.size.y + Mathf.Abs(up.z) * hb.size.z;
+            float diameter = Mathf.Min(Random.Range(2.4f, 3.2f), Mathf.Min(spanX, spanY) * 0.85f);
+            if (diameter < 0.8f) return;
+
+            Vector3 pos = hitPoint + n * 0.012f;
+            float r = diameter * 0.32f;
+            if (!HasSolidSurfaceAt(pos, n)
+                || !HasSolidSurfaceAt(pos + right * r, n)
+                || !HasSolidSurfaceAt(pos - right * r, n)
+                || !HasSolidSurfaceAt(pos + up * r, n)
+                || !HasSolidSurfaceAt(pos - up * r, n))
+                return;
+
+            int slot = scorchIdx;
+            var s = scorches[slot];
+            scorchIdx = (scorchIdx + 1) % scorches.Length;
+            scorchNormals[slot] = n;
+            scorchHosts[slot] = hostCol;
+            scorchHostPos[slot] = hostCol.transform.position;
+            scorchHostRot[slot] = hostCol.transform.rotation;
+            s.gameObject.SetActive(true);
+            s.SetPositionAndRotation(pos, rot);
+            s.localScale = Vector3.one * diameter;
         }
 
         System.Collections.IEnumerator FadeLight(Light l, float time)
@@ -500,6 +666,27 @@ namespace FPS
                 Vector3 dir = trDist[i] > 0.001f ? (trB[i] - trA[i]) / trDist[i] : Vector3.forward;
                 tracers[i].SetPosition(0, trA[i] + dir * tail);
                 tracers[i].SetPosition(1, trA[i] + dir * head);
+            }
+
+            if (decals != null && decals.Length > 0)
+            {
+                for (int k = 0; k < 12; k++)
+                {
+                    int idx = decalCheckCursor;
+                    decalCheckCursor = (decalCheckCursor + 1) % decals.Length;
+                    var d = decals[idx];
+                    if (d && d.gameObject.activeSelf && !IsDecalStillSupported(idx))
+                        d.gameObject.SetActive(false);
+                }
+            }
+            if (scorches != null)
+            {
+                for (int i = 0; i < scorches.Length; i++)
+                {
+                    var s = scorches[i];
+                    if (s && s.gameObject.activeSelf && !IsScorchStillSupported(i))
+                        s.gameObject.SetActive(false);
+                }
             }
         }
 

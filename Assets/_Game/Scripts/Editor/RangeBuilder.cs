@@ -84,7 +84,7 @@ namespace FPS.EditorTools
             AssetDatabase.CreateFolder(parent, Path.GetFileName(path));
         }
 
-        static readonly string[] SceneOrder = { "MainMenu", "ShootingRange", "Map_Port", "Map_Town", "Map_Warehouse", "Map_Plant", "Map_Village", "Map_Flooded", "Map_Disco", "Map_Downtown", "Map_Bazaar", "Map_Suburb", "Map_Depot", "Map_Station", "Map_Construction", "Map_DesertBase", "Map_Factory" };
+        static readonly string[] SceneOrder = { "MainMenu", "ShootingRange", "Map_House", "Map_Port", "Map_Town", "Map_Warehouse", "Map_Plant", "Map_Village", "Map_Flooded", "Map_Disco", "Map_Downtown", "Map_Bazaar", "Map_Suburb", "Map_Depot", "Map_Station", "Map_Construction", "Map_DesertBase", "Map_Factory" };
 
         /// <summary>
         /// Maps made from a git-ignored asset pack that is not in the project right now: the scene file stays, but it is kept

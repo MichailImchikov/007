@@ -601,6 +601,8 @@ namespace FPS
 
         readonly Dictionary<IDamageable, (float amount, bool crit, Vector3 point, Vector3 normal)> hitAccum
             = new Dictionary<IDamageable, (float, bool, Vector3, Vector3)>();
+        readonly Dictionary<Collider, (float amount, RaycastHit hit)> worldHitAccum
+            = new Dictionary<Collider, (float, RaycastHit)>();
 
         static readonly RaycastHit[] shotHits = new RaycastHit[24];
 
@@ -757,6 +759,7 @@ namespace FPS
             Transform ct = cam.transform;
             HUD.Ensure().RegisterShot();
             hitAccum.Clear();
+            worldHitAccum.Clear();
             NetGame.ShotEnds.Clear();
             Vector3 origin, aimDir;
             if (IsAimedShot)
@@ -821,6 +824,15 @@ namespace FPS
                             else hitAccum[dmg] = (amount, crit, hit.point, hit.normal);
                         }
                     }
+                    else
+                    {
+                        float falloff = Mathf.Lerp(1f, falloffMin, Mathf.InverseLerp(falloffStart, falloffEnd, hit.distance));
+                        float wAmt = damage * falloff * Random.Range(0.94f, 1.06f);
+                        if (worldHitAccum.TryGetValue(hit.collider, out var wacc))
+                            worldHitAccum[hit.collider] = (wacc.amount + wAmt, wacc.hit);
+                        else
+                            worldHitAccum[hit.collider] = (wAmt, hit);
+                    }
                     if (hit.rigidbody && !hit.rigidbody.isKinematic)
                         hit.rigidbody.AddForceAtPosition(dir * impactForce / n, hit.point, ForceMode.Impulse);
                     var flesh = hit.collider.GetComponentInParent<HumanoidRig>();
@@ -854,6 +866,9 @@ namespace FPS
                 anyCrit |= kv.Value.crit;
                 HUD.Ensure().RegisterHit(res.killed);
             }
+            foreach (var kv in worldHitAccum)
+                WorldDestruction.OnHit(kv.Value.hit, Mathf.Round(kv.Value.amount), aimDir, owner, weaponName);
+
             // outside a match (the range) nobody else counts the player's kills
             if (anyKill && !MatchManager.Instance) KillStreak.OnLocalKillNoMatch(owner);
             if (anyBody)

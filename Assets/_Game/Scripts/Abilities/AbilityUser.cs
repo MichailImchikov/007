@@ -631,6 +631,10 @@ namespace FPS
                 if (res.applied && HUD.Instance) { HUD.Instance.ShowHitmarker(res.killed, false); HUD.Instance.RegisterHit(res.killed); }
                 if (res.applied) ProcAudio.Play(res.killed ? Sfx.Kill : Sfx.KnifeHit, 0.7f);
             }
+            else
+            {
+                WorldDestruction.OnHit(hit, 65f, ct.forward, self, "Меч");
+            }
             if (hit.collider.GetComponentInParent<HumanoidRig>()) FX.Ensure().Blood(hit.point, hit.normal, 12);
             else { FX.Ensure().SparkBurst(hit.point, hit.normal, 10); ProcAudio.PlayAt(Sfx.KnifeClang, hit.point, 0.7f); }
         }

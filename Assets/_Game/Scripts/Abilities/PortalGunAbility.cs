@@ -131,8 +131,9 @@ namespace FPS
         public bool IsOrange { get; private set; }
         public PortalSurface Linked { get; private set; }
 
+        static readonly RaycastHit[] portalSupportHits = new RaycastHit[8];
         bool visualOnly;
-        float life, age;
+        float life, age, supportCheckT = 0.2f;
         Transform surfaceQuad;
         Material surfaceMat;
         Camera portalCam;
@@ -403,8 +404,34 @@ namespace FPS
                 return;
             }
 
+            supportCheckT -= dt;
+            if (supportCheckT <= 0f)
+            {
+                supportCheckT = 0.25f;
+                if (!HasBackingSurface())
+                {
+                    FX.Ensure().SparkBurst(transform.position + transform.forward * 0.1f, transform.forward, 10, 6f);
+                    Destroy(gameObject);
+                    return;
+                }
+            }
+
             if (Linked && age > 0.15f)
                 CheckCombatantTeleports();
+        }
+
+        bool HasBackingSurface()
+        {
+            int n = Physics.RaycastNonAlloc(transform.position + transform.forward * 0.12f, -transform.forward, portalSupportHits, 0.35f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var c = portalSupportHits[i].collider;
+                if (!c || c.isTrigger || c.gameObject.layer == WorldDestruction.DebrisLayer) continue;
+                if (c.GetComponent<WorldChunkTag>() || c.GetComponent<WalkThroughPropTag>()) continue;
+                if (c.GetComponentInParent<Combatant>() || c.GetComponentInParent<CharacterController>()) continue;
+                return true;
+            }
+            return false;
         }
 
         void FixedUpdate()

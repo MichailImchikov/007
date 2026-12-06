@@ -17,7 +17,7 @@ namespace FPS.EditorTools
     /// </summary>
     public static class MapCheck
     {
-        static readonly string[] Maps = { "Map_Port", "Map_Town", "Map_Warehouse", "Map_Plant", "Map_Village", "Map_Flooded", "Map_Disco", "Map_Downtown", "Map_Bazaar", "Map_Suburb", "Map_Depot", "Map_Station", "Map_Construction", "Map_DesertBase", "Map_Factory" };
+        static readonly string[] Maps = { "Map_House", "Map_Port", "Map_Town", "Map_Warehouse", "Map_Plant", "Map_Village", "Map_Flooded", "Map_Disco", "Map_Downtown", "Map_Bazaar", "Map_Suburb", "Map_Depot", "Map_Station", "Map_Construction", "Map_DesertBase", "Map_Factory" };
 
         [MenuItem("Tools/FPS/Check Maps", priority = 30)]
         public static void Run()
