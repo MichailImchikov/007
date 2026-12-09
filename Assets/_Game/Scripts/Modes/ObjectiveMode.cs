@@ -61,6 +61,7 @@ namespace FPS
             GameMode.Assault => "ШТУРМ",
             GameMode.TeamDeathmatch => "КОМАНДНЫЙ БОЙ",
             GameMode.Drones => "ВОЙНА ДРОНОВ",
+            GameMode.Smash => "ПЛАТФОРМ-ФАЙТИНГ",
             _ => "DEATHMATCH",
         };
 

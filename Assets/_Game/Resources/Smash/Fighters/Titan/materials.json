@@ -1,0 +1,44 @@
+{
+  "materials": [
+    {
+      "name": "TitanHQ_Body_PBR",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 1.0,
+      "smoothness": 1.0,
+      "emission": [
+        4.5,
+        4.5,
+        4.5
+      ],
+      "albedoTex": "Textures/TitanHQ_Body_Albedo.png",
+      "metallicSmoothnessTex": "Textures/TitanHQ_Body_MetallicSmoothness.png",
+      "normalTex": "Textures/TitanHQ_Body_Normal.png",
+      "emissionTex": "Textures/TitanHQ_Body_Emission.png",
+      "normalScale": 1.0
+    },
+    {
+      "name": "TitanHQ_Hammer_PBR",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 1.0,
+      "smoothness": 1.0,
+      "emission": [
+        5.0,
+        5.0,
+        5.0
+      ],
+      "albedoTex": "Textures/TitanHQ_Hammer_Albedo.png",
+      "metallicSmoothnessTex": "Textures/TitanHQ_Hammer_MetallicSmoothness.png",
+      "normalTex": "Textures/TitanHQ_Hammer_Normal.png",
+      "emissionTex": "Textures/TitanHQ_Hammer_Emission.png",
+      "normalScale": 1.0
+    }
+  ]
+}

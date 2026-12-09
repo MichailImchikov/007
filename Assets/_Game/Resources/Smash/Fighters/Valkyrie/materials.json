@@ -1,0 +1,124 @@
+{
+  "materials": [
+    {
+      "name": "Valkyrie_ArmorMain",
+      "baseColor": [
+        0.9,
+        0.92,
+        0.96
+      ],
+      "metallic": 0.45,
+      "smoothness": 0.78,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Valkyrie_ArmorAccent",
+      "baseColor": [
+        0.96,
+        0.72,
+        0.16
+      ],
+      "metallic": 0.94,
+      "smoothness": 0.8,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Valkyrie_MetalTrim",
+      "baseColor": [
+        0.76,
+        0.8,
+        0.88
+      ],
+      "metallic": 0.94,
+      "smoothness": 0.82,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Valkyrie_Undersuit",
+      "baseColor": [
+        0.14,
+        0.17,
+        0.24
+      ],
+      "metallic": 0.15,
+      "smoothness": 0.42,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Valkyrie_Cloth",
+      "baseColor": [
+        0.86,
+        0.88,
+        0.94
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.22,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Valkyrie_Glow",
+      "baseColor": [
+        0.2,
+        0.88,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.92,
+      "emission": [
+        0.76,
+        3.344,
+        3.8
+      ]
+    },
+    {
+      "name": "Valkyrie_WeaponBlade",
+      "baseColor": [
+        0.94,
+        0.74,
+        0.22
+      ],
+      "metallic": 0.95,
+      "smoothness": 0.82,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Valkyrie_WeaponGlow",
+      "baseColor": [
+        0.22,
+        0.92,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.94,
+      "emission": [
+        1.012,
+        4.232,
+        4.6
+      ]
+    }
+  ]
+}

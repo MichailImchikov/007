@@ -156,13 +156,14 @@ namespace FPS
                 if (fx) fx.Selected = active;
                 tx += width + 8f;
             }
-            TopTab("ЛОББИ", () => MenuPanel.CloseAll(), true, 124f);
-            TopTab("КАРТЫ", OpenMapGallery, false, 130f);
-            TopTab("СОЗДАТЬ СЕТЬ", OpenHostPanel, false, 184f);
-            TopTab("НАЙТИ СЕТЬ", OpenJoinPanel, false, 162f);
-            TopTab("СНАРЯЖЕНИЕ", () => LoadoutPanel.Open(canvasRoot, false, RefreshProfile), false, 174f);
-            TopTab("ОПЕРАТИВНИК", () => CharacterPanel.Open(canvasRoot, RefreshProfile), false, 176f);
-            TopTab("НАСТРОЙКИ", () => SettingsPanel.Open(canvasRoot, RefreshProfile), false, 158f);
+            TopTab("ЛОББИ", () => MenuPanel.CloseAll(), true, 114f);
+            TopTab("2D ФАЙТИНГ", OpenSmashLobby, false, 162f);
+            TopTab("КАРТЫ", OpenMapGallery, false, 114f);
+            TopTab("СОЗДАТЬ СЕТЬ", OpenHostPanel, false, 174f);
+            TopTab("НАЙТИ СЕТЬ", OpenJoinPanel, false, 152f);
+            TopTab("СНАРЯЖЕНИЕ", () => LoadoutPanel.Open(canvasRoot, false, RefreshProfile), false, 166f);
+            TopTab("ОПЕРАТИВНИК", () => CharacterPanel.Open(canvasRoot, RefreshProfile), false, 166f);
+            TopTab("НАСТРОЙКИ", () => SettingsPanel.Open(canvasRoot, RefreshProfile), false, 148f);
 
             // Exit button pinned top-right
             var quitBtn = UIKit.Button(topBar, "ВЫХОД", Quit, UIKit.Style.Danger, 19);
@@ -359,6 +360,17 @@ namespace FPS
                     lobbyModeHint.text = RuleHint(rules);
                 }
             }
+        }
+
+        void OpenSmashLobby()
+        {
+            FPS.Smash.SmashLobbyUI.Open(canvasRoot, netMode =>
+            {
+                MatchSettings.mode = GameMode.Smash;
+                string scene = FPS.Smash.SmashSettings.SceneName;
+                if (netMode == 0) Play(scene);
+                else StartLobbyHost(scene, "ПЛАТФОРМ-ФАЙТИНГ", netMode == 2);
+            });
         }
 
         void LaunchSelectedMatch()

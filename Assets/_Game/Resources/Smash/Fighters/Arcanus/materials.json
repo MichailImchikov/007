@@ -1,0 +1,124 @@
+{
+  "materials": [
+    {
+      "name": "Arcanus_ArmorMain",
+      "baseColor": [
+        0.18,
+        0.11,
+        0.34
+      ],
+      "metallic": 0.62,
+      "smoothness": 0.72,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Arcanus_ArmorAccent",
+      "baseColor": [
+        0.76,
+        0.22,
+        1.0
+      ],
+      "metallic": 0.45,
+      "smoothness": 0.78,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Arcanus_MetalTrim",
+      "baseColor": [
+        0.9,
+        0.72,
+        0.28
+      ],
+      "metallic": 0.95,
+      "smoothness": 0.8,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Arcanus_Undersuit",
+      "baseColor": [
+        0.07,
+        0.05,
+        0.13
+      ],
+      "metallic": 0.1,
+      "smoothness": 0.32,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Arcanus_Cloth",
+      "baseColor": [
+        0.22,
+        0.12,
+        0.42
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.16,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Arcanus_Glow",
+      "baseColor": [
+        0.26,
+        0.92,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.92,
+      "emission": [
+        1.014,
+        3.588,
+        3.9
+      ]
+    },
+    {
+      "name": "Arcanus_WeaponBlade",
+      "baseColor": [
+        0.24,
+        0.16,
+        0.42
+      ],
+      "metallic": 0.85,
+      "smoothness": 0.78,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Arcanus_WeaponGlow",
+      "baseColor": [
+        0.78,
+        0.3,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.92,
+      "emission": [
+        3.51,
+        1.35,
+        4.5
+      ]
+    }
+  ]
+}

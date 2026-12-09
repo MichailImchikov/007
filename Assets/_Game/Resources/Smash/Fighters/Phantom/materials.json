@@ -1,0 +1,139 @@
+{
+  "materials": [
+    {
+      "name": "Phantom_ArmorMain",
+      "baseColor": [
+        0.08,
+        0.09,
+        0.13
+      ],
+      "metallic": 0.76,
+      "smoothness": 0.72,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Phantom_ArmorAccent",
+      "baseColor": [
+        0.1,
+        0.72,
+        0.48
+      ],
+      "metallic": 0.52,
+      "smoothness": 0.76,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Phantom_MetalTrim",
+      "baseColor": [
+        0.3,
+        0.36,
+        0.4
+      ],
+      "metallic": 0.92,
+      "smoothness": 0.78,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Phantom_Undersuit",
+      "baseColor": [
+        0.045,
+        0.052,
+        0.07
+      ],
+      "metallic": 0.08,
+      "smoothness": 0.3,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Phantom_Cloth",
+      "baseColor": [
+        0.07,
+        0.09,
+        0.12
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.14,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Phantom_Skull",
+      "baseColor": [
+        0.82,
+        0.88,
+        0.86
+      ],
+      "metallic": 0.15,
+      "smoothness": 0.65,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Phantom_Glow",
+      "baseColor": [
+        0.14,
+        1.0,
+        0.62
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.92,
+      "emission": [
+        0.588,
+        4.2,
+        2.604
+      ]
+    },
+    {
+      "name": "Phantom_WeaponBlade",
+      "baseColor": [
+        0.14,
+        0.18,
+        0.22
+      ],
+      "metallic": 0.94,
+      "smoothness": 0.84,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Phantom_WeaponGlow",
+      "baseColor": [
+        0.16,
+        1.0,
+        0.66
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.92,
+      "emission": [
+        0.736,
+        4.6,
+        3.036
+      ]
+    }
+  ]
+}

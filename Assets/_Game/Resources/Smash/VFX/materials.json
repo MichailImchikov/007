@@ -1,0 +1,184 @@
+{
+  "materials": [
+    {
+      "name": "VFX_DarkIron",
+      "baseColor": [
+        0.14,
+        0.16,
+        0.2
+      ],
+      "metallic": 0.92,
+      "smoothness": 0.72,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "VFX_BrushedSteel",
+      "baseColor": [
+        0.56,
+        0.62,
+        0.7
+      ],
+      "metallic": 0.96,
+      "smoothness": 0.82,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "VFX_GoldMetal",
+      "baseColor": [
+        0.95,
+        0.74,
+        0.2
+      ],
+      "metallic": 0.96,
+      "smoothness": 0.82,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "VFX_ObsidianRock",
+      "baseColor": [
+        0.12,
+        0.08,
+        0.08
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.32,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "VFX_GlowEmerald",
+      "baseColor": [
+        0.16,
+        1.0,
+        0.64
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.92,
+      "emission": [
+        0.704,
+        4.4,
+        2.816
+      ]
+    },
+    {
+      "name": "VFX_GlowCyan",
+      "baseColor": [
+        0.18,
+        0.92,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.92,
+      "emission": [
+        0.792,
+        4.048,
+        4.4
+      ]
+    },
+    {
+      "name": "VFX_GlowLime",
+      "baseColor": [
+        0.24,
+        1.0,
+        0.46
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.92,
+      "emission": [
+        1.008,
+        4.2,
+        1.932
+      ]
+    },
+    {
+      "name": "VFX_GlowFire",
+      "baseColor": [
+        1.0,
+        0.36,
+        0.06
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.92,
+      "emission": [
+        4.6,
+        1.656,
+        0.276
+      ]
+    },
+    {
+      "name": "VFX_GlowGold",
+      "baseColor": [
+        1.0,
+        0.8,
+        0.18
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.92,
+      "emission": [
+        4.0,
+        3.2,
+        0.72
+      ]
+    },
+    {
+      "name": "VFX_GlowCrimson",
+      "baseColor": [
+        1.0,
+        0.16,
+        0.18
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.92,
+      "emission": [
+        4.5,
+        0.72,
+        0.81
+      ]
+    },
+    {
+      "name": "VFX_IceCrystal",
+      "baseColor": [
+        0.42,
+        0.88,
+        1.0
+      ],
+      "metallic": 0.2,
+      "smoothness": 0.9,
+      "emission": [
+        0.432,
+        1.296,
+        1.8
+      ]
+    },
+    {
+      "name": "VFX_GlowIce",
+      "baseColor": [
+        0.58,
+        0.96,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.94,
+      "emission": [
+        2.204,
+        3.648,
+        3.8
+      ]
+    }
+  ]
+}

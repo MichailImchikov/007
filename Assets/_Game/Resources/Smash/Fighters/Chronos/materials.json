@@ -1,0 +1,124 @@
+{
+  "materials": [
+    {
+      "name": "Chronos_ArmorMain",
+      "baseColor": [
+        0.11,
+        0.09,
+        0.27
+      ],
+      "metallic": 0.68,
+      "smoothness": 0.74,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Chronos_ArmorAccent",
+      "baseColor": [
+        0.96,
+        0.76,
+        0.22
+      ],
+      "metallic": 0.95,
+      "smoothness": 0.82,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Chronos_MetalTrim",
+      "baseColor": [
+        0.86,
+        0.74,
+        0.42
+      ],
+      "metallic": 0.95,
+      "smoothness": 0.8,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Chronos_Undersuit",
+      "baseColor": [
+        0.06,
+        0.05,
+        0.14
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.36,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Chronos_Cloth",
+      "baseColor": [
+        0.16,
+        0.12,
+        0.34
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.2,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Chronos_Glow",
+      "baseColor": [
+        0.45,
+        0.94,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.92,
+      "emission": [
+        1.8,
+        3.76,
+        4.0
+      ]
+    },
+    {
+      "name": "Chronos_WeaponBlade",
+      "baseColor": [
+        0.96,
+        0.76,
+        0.22
+      ],
+      "metallic": 0.96,
+      "smoothness": 0.84,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Chronos_WeaponGlow",
+      "baseColor": [
+        0.5,
+        0.96,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.94,
+      "emission": [
+        2.3,
+        4.416,
+        4.6
+      ]
+    }
+  ]
+}

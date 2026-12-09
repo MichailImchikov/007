@@ -1,0 +1,124 @@
+{
+  "materials": [
+    {
+      "name": "Berserk_ArmorMain",
+      "baseColor": [
+        0.12,
+        0.1,
+        0.14
+      ],
+      "metallic": 0.8,
+      "smoothness": 0.7,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Berserk_ArmorAccent",
+      "baseColor": [
+        0.94,
+        0.1,
+        0.18
+      ],
+      "metallic": 0.48,
+      "smoothness": 0.78,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Berserk_MetalTrim",
+      "baseColor": [
+        0.44,
+        0.42,
+        0.46
+      ],
+      "metallic": 0.94,
+      "smoothness": 0.76,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Berserk_Undersuit",
+      "baseColor": [
+        0.06,
+        0.05,
+        0.07
+      ],
+      "metallic": 0.1,
+      "smoothness": 0.3,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Berserk_Cloth",
+      "baseColor": [
+        0.3,
+        0.05,
+        0.08
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.16,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Berserk_Glow",
+      "baseColor": [
+        1.0,
+        0.34,
+        0.1
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.92,
+      "emission": [
+        4.2,
+        1.428,
+        0.42
+      ]
+    },
+    {
+      "name": "Berserk_WeaponBlade",
+      "baseColor": [
+        0.24,
+        0.22,
+        0.26
+      ],
+      "metallic": 0.94,
+      "smoothness": 0.82,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Berserk_WeaponGlow",
+      "baseColor": [
+        1.0,
+        0.22,
+        0.1
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.92,
+      "emission": [
+        4.6,
+        1.012,
+        0.46
+      ]
+    }
+  ]
+}

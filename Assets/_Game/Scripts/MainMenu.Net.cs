@@ -245,6 +245,7 @@ namespace FPS
 
         static string MapTitle(string scene)
         {
+            if (scene == FPS.Smash.SmashSettings.SceneName) return "ПЛАТФОРМ-ФАЙТИНГ";
             foreach (var m in NetMapsAll) if (m.scene == scene) return m.title;
             return scene;
         }

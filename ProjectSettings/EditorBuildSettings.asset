@@ -56,6 +56,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Map_Factory.unity
     guid: c37eceacec5af5f489ffbc0cca8d8ec6
+  - enabled: 1
+    path: Assets/Scenes/Mode_Smash.unity
+    guid: 33040af192840d742add1dc0b1dadbd7
   m_configObjects:
     com.unity.input.settings: {fileID: 11400000, guid: 2ec44aec0dd0a564fa6de8ea4b3c5852,
       type: 2}

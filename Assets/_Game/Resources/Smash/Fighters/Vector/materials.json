@@ -1,0 +1,124 @@
+{
+  "materials": [
+    {
+      "name": "Vector_ArmorMain",
+      "baseColor": [
+        0.14,
+        0.19,
+        0.21
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.7,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Vector_ArmorAccent",
+      "baseColor": [
+        0.16,
+        0.78,
+        0.38
+      ],
+      "metallic": 0.48,
+      "smoothness": 0.76,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Vector_MetalTrim",
+      "baseColor": [
+        0.38,
+        0.44,
+        0.46
+      ],
+      "metallic": 0.92,
+      "smoothness": 0.76,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Vector_Undersuit",
+      "baseColor": [
+        0.06,
+        0.08,
+        0.09
+      ],
+      "metallic": 0.1,
+      "smoothness": 0.34,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Vector_Cloth",
+      "baseColor": [
+        0.11,
+        0.18,
+        0.16
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.18,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Vector_Glow",
+      "baseColor": [
+        0.24,
+        1.0,
+        0.48
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.92,
+      "emission": [
+        0.96,
+        4.0,
+        1.92
+      ]
+    },
+    {
+      "name": "Vector_WeaponBlade",
+      "baseColor": [
+        0.16,
+        0.2,
+        0.22
+      ],
+      "metallic": 0.92,
+      "smoothness": 0.78,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Vector_WeaponGlow",
+      "baseColor": [
+        0.28,
+        1.0,
+        0.54
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.92,
+      "emission": [
+        1.288,
+        4.6,
+        2.484
+      ]
+    }
+  ]
+}

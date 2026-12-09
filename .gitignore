@@ -75,3 +75,11 @@ Thumbs.db
 /[Aa]ssets/Julhiecio TPS Controller.meta
 /[Aa]ssets/Kinemation/
 /[Aa]ssets/Kinemation.meta
+
+# Temporary agent QA scripts, screenshots & heavy Blender packed/backup binaries
+/AgentScripts/
+/Screenshots/
+*.blend1
+/Tools/Blender/fighters/titan_hq/titan_hq.blend
+/Tools/Blender/fighters/titan_hq/textures/
+

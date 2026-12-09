@@ -1,0 +1,124 @@
+{
+  "materials": [
+    {
+      "name": "Frost_ArmorMain",
+      "baseColor": [
+        0.11,
+        0.2,
+        0.34
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.76,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Frost_ArmorAccent",
+      "baseColor": [
+        0.22,
+        0.58,
+        0.98
+      ],
+      "metallic": 0.58,
+      "smoothness": 0.82,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Frost_MetalTrim",
+      "baseColor": [
+        0.74,
+        0.84,
+        0.94
+      ],
+      "metallic": 0.95,
+      "smoothness": 0.84,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Frost_Undersuit",
+      "baseColor": [
+        0.06,
+        0.1,
+        0.18
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.36,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Frost_Cloth",
+      "baseColor": [
+        0.12,
+        0.24,
+        0.44
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.2,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Frost_Glow",
+      "baseColor": [
+        0.45,
+        0.94,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.92,
+      "emission": [
+        1.755,
+        3.666,
+        3.9
+      ]
+    },
+    {
+      "name": "Frost_WeaponBlade",
+      "baseColor": [
+        0.28,
+        0.68,
+        0.98
+      ],
+      "metallic": 0.5,
+      "smoothness": 0.88,
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Frost_WeaponGlow",
+      "baseColor": [
+        0.52,
+        0.96,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.94,
+      "emission": [
+        2.34,
+        4.32,
+        4.5
+      ]
+    }
+  ]
+}

@@ -30,6 +30,7 @@ namespace FPS
         ObjState, ObjEvent, ObjAction,
         TeamChange,
         WorldDamage,
+        Smash,
     }
 
     /// <summary>
@@ -341,7 +342,8 @@ namespace FPS
                     if (proxies.TryGetValue(id, out var px) && px) Destroy(px.gameObject);
                     proxies.Remove(id);
                     ents.Remove(id);
-                    BroadcastRoster();
+                    if (IsSmashScene) FPS.Smash.SmashMode.OnPeerLeft(id);
+                    else BroadcastRoster();
                     SetStatus(p.nick + " отключился");
                     if (MatchHUD.Instance) MatchHUD.Instance.Notice(p.nick + " покинул игру");
                 }
@@ -403,10 +405,18 @@ namespace FPS
             StartCoroutine(SceneReadyNextFrame());
         }
 
+        bool IsSmashScene => MapScene == FPS.Smash.SmashSettings.SceneName || SceneManager.GetActiveScene().name == FPS.Smash.SmashSettings.SceneName;
+
         IEnumerator SceneReadyNextFrame()
         {
             yield return null; // MatchManager.Start has spawned the bots, PlayerBody.Start applied the look
             if (!Running) yield break;
+            if (IsSmashScene)
+            {
+                sceneReady = true;
+                if (!Hosting) SendHost(Begin(Msg.Ready), true);
+                yield break;
+            }
             var ph = PlayerHealth.Local;
             if (ph)
             {
@@ -430,6 +440,30 @@ namespace FPS
         }
 
         // ------------------------------------------------------------------ registration hooks (called by game code)
+
+        /// <summary>Route a Smash Arena payload: host -> all ready clients, or client -> host.</summary>
+        public static void SendSmash(byte[] payload, bool reliable)
+        {
+            if (!Net.Active || !I || payload == null) return;
+            var w = I.Begin(Msg.Smash);
+            w.Write(payload.Length);
+            w.Write(payload);
+            byte[] data = I.End();
+            if (I.Hosting) I.SendAll(data, reliable, ulong.MaxValue, true);
+            else I.SendRaw(NetworkManager.ServerClientId, data, reliable);
+        }
+
+        /// <summary>Host -> one specific client (by player netId) for Smash Arena.</summary>
+        public static void SendSmashTo(int playerNetId, byte[] payload, bool reliable)
+        {
+            if (!Net.IsHost || !I || payload == null) return;
+            ulong client = OwnerOf(playerNetId);
+            if (client == NetworkManager.ServerClientId) return;
+            var w = I.Begin(Msg.Smash);
+            w.Write(payload.Length);
+            w.Write(payload);
+            I.SendRaw(client, I.End(), reliable);
+        }
 
         public static void RegisterBot(Combatant c, int id)
         {
@@ -589,6 +623,11 @@ namespace FPS
                 {
                     if (!Hosting || !peers.TryGetValue(sender, out var p)) return;
                     p.ready = true;
+                    if (IsSmashScene)
+                    {
+                        FPS.Smash.SmashMode.OnPeerReady(PlayerId(sender));
+                        return;
+                    }
                     if (!sceneReady) return; // handled when our own map finished loading
                     AddPeerProxy(p);
                     BroadcastRoster();
@@ -809,6 +848,18 @@ namespace FPS
                     WorldDestruction.ApplyNetworkDamage(point, normal, dir, amount, weapon, isBlast, radius);
                     break;
                 }
+                case Msg.Smash:
+                {
+                    if (Hosting && peers.TryGetValue(sender, out var sp)) sp.ready = true;
+                    int len = r.ReadInt32();
+                    if (len > 0 && len <= 65536)
+                    {
+                        byte[] payload = r.ReadBytes(len);
+                        int sid = Hosting ? PlayerId(sender) : 1;
+                        FPS.Smash.SmashMode.OnNetPacket(sid, payload);
+                    }
+                    break;
+                }
                 default:
                     DispatchDrone(m, r, fromHost);
                     break;
@@ -969,7 +1020,7 @@ namespace FPS
             if (!Running || !nm || !nm.IsListening) return;
             float now = Time.unscaledTime;
             if (!Hosting && LocalId != 0 && now - lastHostMsg > 12f) { Fail("Хост не отвечает"); return; }
-            if (!sceneReady) return;
+            if (!sceneReady || IsSmashScene) return;
 
             if (now - sendT >= SendInterval)
             {

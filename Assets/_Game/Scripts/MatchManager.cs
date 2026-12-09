@@ -23,7 +23,7 @@ namespace FPS
     }
 
     /// <summary>Appended values only (the mode travels as an int in the network settings).</summary>
-    public enum GameMode { Deathmatch, Drones, TeamDeathmatch, Domination, Bomb, Assault }
+    public enum GameMode { Deathmatch, Drones, TeamDeathmatch, Domination, Bomb, Assault, Smash }
 
     public struct KillEvent
     {
