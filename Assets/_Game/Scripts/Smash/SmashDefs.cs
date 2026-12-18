@@ -325,44 +325,44 @@ namespace FPS.Smash
 
         public static string ArenaName(ArenaId id) => id switch
         {
-            ArenaId.NeonRoof => "НЕОНОВАЯ КРЫША",
-            ArenaId.SkyTemple => "НЕБЕСНЫЙ ХРАМ",
-            ArenaId.TechnoFoundry => "ТЕХНО-ЛИТЕЙНАЯ",
-            ArenaId.CyberColosseum => "КИБЕР-КОЛИЗЕЙ",
-            ArenaId.CryoCitadel => "КРИО-ЦИТАДЕЛЬ",
-            ArenaId.OrbitalStation => "ОРБИТАЛЬНАЯ СТАНЦИЯ",
+            ArenaId.NeonRoof => "СОБОР ИНКВИЗИЦИИ",
+            ArenaId.SkyTemple => "КРОВАВОЕ АББАТСТВО",
+            ArenaId.TechnoFoundry => "ПЫТОЧНАЯ КУЗНИЦА",
+            ArenaId.CyberColosseum => "ЯМА ЕРЕТИКОВ",
+            ArenaId.CryoCitadel => "ЧУМНОЙ СКЛЕП",
+            ArenaId.OrbitalStation => "АЛТАРЬ КАЗНИ",
             _ => "АРЕНА",
         };
 
         public static string ArenaDesc(ArenaId id) => id switch
         {
-            ArenaId.NeonRoof => "Большая крыша мегаполиса · 5 платформ в 3 яруса · энерго-стены с отскоками",
-            ArenaId.SkyTemple => "Высокая небесная пагода · 6 ярусных платформ · простор для воздушных комбо",
-            ArenaId.TechnoFoundry => "Гигантский реакторный цех · 2 движущихся конвейера и мосты над печами",
-            ArenaId.CyberColosseum => "Грандиозная арена для 4–6 бойцов · ярусы амфитеатра и центральный мост",
-            ArenaId.CryoCitadel => "Ледяная цитадель · высокие шпили, асимметричные башни и 2 летящие платформы",
-            ArenaId.OrbitalStation => "Самая большая карта · космический док с 7 платформами и 3 шаттлами",
+            ArenaId.NeonRoof => "Готический собор под кровавой луной · 5 каменных мостов с гаргульями · железные врата",
+            ArenaId.SkyTemple => "Разрушенное аббатство · 6 ярусов · простор для воздушных казней",
+            ArenaId.TechnoFoundry => "Пыточная кузница Инквизиции · движущиеся цепи и мосты над жаровнями",
+            ArenaId.CyberColosseum => "Гладиаторская яма еретиков для 4–6 бойцов",
+            ArenaId.CryoCitadel => "Замёрзший склеп проклятых · высокие каменные шпили",
+            ArenaId.OrbitalStation => "Алтарь великой казни · 7 каменных уступов",
             _ => "",
         };
 
         public static string PickupLabel(PickupKind k) => k switch
         {
-            PickupKind.Medkit => "+220 HP АПТЕЧКА!",
-            PickupKind.PowerCore => "УРОН +35% (8с)!",
-            PickupKind.SpeedBoost => "УСКОРЕНИЕ +35% (8с)!",
-            PickupKind.UltBattery => "+45% ЗАРЯД УЛЬТЫ!",
-            PickupKind.ShockMine => "ПЛАЗМО-ВОЛНА!",
-            _ => "ПРЕДМЕТ!",
+            PickupKind.Medkit => "+220 HP ЧАША КРОВИ!",
+            PickupKind.PowerCore => "ЧЕРЕП ЯРОСТИ: УРОН +35%!",
+            PickupKind.SpeedBoost => "ПЕРО ВОРОНА: СКОРОСТЬ +35%!",
+            PickupKind.UltBattery => "РЕЛИКВАРИЙ: +45% КАРЫ!",
+            PickupKind.ShockMine => "АЛХИМИЧЕСКИЙ ВЗРЫВ!",
+            _ => "РЕЛИКВИЯ!",
         };
 
         public static Color PickupColor(PickupKind k) => k switch
         {
-            PickupKind.Medkit => new Color(0.18f, 1.00f, 0.48f),
-            PickupKind.PowerCore => new Color(1.00f, 0.28f, 0.16f),
-            PickupKind.SpeedBoost => new Color(0.12f, 0.90f, 1.00f),
-            PickupKind.UltBattery => new Color(1.00f, 0.84f, 0.16f),
-            PickupKind.ShockMine => new Color(0.78f, 0.24f, 1.00f),
-            _ => Color.white,
+            PickupKind.Medkit => new Color(0.86f, 0.14f, 0.12f),
+            PickupKind.PowerCore => new Color(0.95f, 0.42f, 0.12f),
+            PickupKind.SpeedBoost => new Color(0.78f, 0.74f, 0.66f),
+            PickupKind.UltBattery => new Color(0.92f, 0.70f, 0.22f),
+            PickupKind.ShockMine => new Color(0.94f, 0.36f, 0.10f),
+            _ => new Color(0.85f, 0.78f, 0.68f),
         };
     }
 }

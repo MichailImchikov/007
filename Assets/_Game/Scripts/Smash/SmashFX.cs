@@ -42,7 +42,86 @@ namespace FPS.Smash
         int nextChainId = 1;
         readonly List<MeshPopFx> meshPops = new List<MeshPopFx>(48);
         readonly Dictionary<string, GameObject> vfxPrefabs = new Dictionary<string, GameObject>();
+        readonly List<SpriteBurst2D> spriteBursts = new List<SpriteBurst2D>(64);
+        readonly Queue<GameObject> bloodDecals = new Queue<GameObject>(48);
+        const int MaxBloodDecals = 42;
+        static Sprite sprBloodSplash, sprInkSlash, sprBloodPool, sprInquisitionCross;
+        static Sprite sprInkSmoke, sprOccultSigil, sprCursedBolt;
+        static Sprite sprClawSwipe, sprHammerArc;
+        static readonly Dictionary<FighterId, Sprite> fighterImpactSprites = new Dictionary<FighterId, Sprite>();
+        static Sprite sprRelicHeal, sprRelicPower, sprRelicSpeed, sprRelicUlt, sprRelicBomb;
+        static bool loaded2DSprites;
         MaterialPropertyBlock mpb;
+
+        class SpriteBurst2D
+        {
+            public Transform tr;
+            public SpriteRenderer sr;
+            public Vector3 vel;
+            public Vector3 startScale;
+            public Vector3 endScale;
+            public Color color;
+            public float age;
+            public float life;
+            public float gravity;
+            public float rotSpeed;
+        }
+
+        static void Ensure2DVfxSprites()
+        {
+            if (loaded2DSprites) return;
+            loaded2DSprites = true;
+            sprBloodSplash      = LoadVfxSprite("VFX_BloodSplash");
+            sprInkSlash         = LoadVfxSprite("VFX_InkSlash");
+            sprBloodPool        = LoadVfxSprite("VFX_BloodPool");
+            sprInquisitionCross = LoadVfxSprite("VFX_InquisitionCross");
+            sprInkSmoke         = LoadVfxSprite("VFX_InkSmoke");
+            sprOccultSigil      = LoadVfxSprite("VFX_OccultSigil");
+            sprCursedBolt       = LoadVfxSprite("VFX_CursedBolt");
+            sprClawSwipe        = LoadVfxSprite("VFX_ClawSwipe");
+            sprHammerArc        = LoadVfxSprite("VFX_HammerArc");
+            sprRelicHeal        = LoadVfxSprite("Relic_BloodChalice");
+            sprRelicPower       = LoadVfxSprite("Relic_BurningSkull");
+            sprRelicSpeed       = LoadVfxSprite("Relic_RavenVial");
+            sprRelicUlt         = LoadVfxSprite("Relic_ReliquaryCross");
+            sprRelicBomb        = LoadVfxSprite("Relic_AlchemicalBomb");
+
+            fighterImpactSprites.Clear();
+            fighterImpactSprites[FighterId.Ronin]    = sprInquisitionCross;
+            fighterImpactSprites[FighterId.Titan]    = LoadVfxSprite("VFX_Impact_Titan");
+            fighterImpactSprites[FighterId.Spark]    = LoadVfxSprite("VFX_Impact_Spark");
+            fighterImpactSprites[FighterId.Arcanus]  = LoadVfxSprite("VFX_Impact_Arcanus");
+            fighterImpactSprites[FighterId.Phantom]  = LoadVfxSprite("VFX_Impact_Phantom");
+            fighterImpactSprites[FighterId.Valkyrie] = LoadVfxSprite("VFX_Impact_Valkyrie");
+            fighterImpactSprites[FighterId.Pyro]     = LoadVfxSprite("VFX_Impact_Pyro");
+            fighterImpactSprites[FighterId.Frost]    = LoadVfxSprite("VFX_Impact_Frost");
+            fighterImpactSprites[FighterId.Vector]   = LoadVfxSprite("VFX_Impact_Vector");
+            fighterImpactSprites[FighterId.Chronos]  = LoadVfxSprite("VFX_Impact_Chronos");
+            fighterImpactSprites[FighterId.Berserk]  = LoadVfxSprite("VFX_Impact_Berserk");
+        }
+
+        public static Sprite GetFighterImpactSprite(FighterId? id)
+        {
+            Ensure2DVfxSprites();
+            if (id.HasValue && fighterImpactSprites.TryGetValue(id.Value, out var spr) && spr != null)
+                return spr;
+            return null;
+        }
+
+        public static Sprite GetOccultSigilSprite()
+        {
+            Ensure2DVfxSprites();
+            return sprOccultSigil;
+        }
+
+        static Sprite LoadVfxSprite(string name)
+        {
+            var tex = Resources.Load<Texture2D>($"Smash/DarkFantasy2D/VFX/{name}");
+            if (!tex) return null;
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 256f);
+        }
 
         class ChainFx
         {
@@ -302,6 +381,34 @@ namespace FPS.Smash
                 if (mp.rotSpeed.sqrMagnitude > 0.01f)
                     mp.tr.Rotate(mp.rotSpeed * dt, Space.Self);
             }
+
+            // Update hand-drawn 2D Darkest Dungeon blood & ink sprite bursts
+            for (int i = spriteBursts.Count - 1; i >= 0; i--)
+            {
+                var sb = spriteBursts[i];
+                sb.age += dt;
+                if (sb.age >= sb.life || !sb.tr)
+                {
+                    if (sb.tr) Destroy(sb.tr.gameObject);
+                    spriteBursts.RemoveAt(i);
+                    continue;
+                }
+                float u = sb.age / sb.life;
+                sb.vel.y -= sb.gravity * dt;
+                sb.tr.position += sb.vel * dt;
+                float ease = 1f - (1f - u) * (1f - u);
+                sb.tr.localScale = Vector3.Lerp(sb.startScale, sb.endScale, ease);
+                if (Mathf.Abs(sb.rotSpeed) > 0.1f)
+                    sb.tr.Rotate(0f, 0f, sb.rotSpeed * dt, Space.Self);
+                if (sb.sr)
+                {
+                    Color c = sb.color;
+                    // Sharp pop-in, lingering brutal impact, smooth fade at tail
+                    float fade = u < 0.55f ? 1f : Mathf.Clamp01(1f - (u - 0.55f) / 0.45f);
+                    c.a *= fade;
+                    sb.sr.color = c;
+                }
+            }
         }
 
         void UpdateChainPose(ChainFx ch, float u)
@@ -436,99 +543,343 @@ namespace FPS.Smash
 
         // ------------------------------------------------------------------ public FX spawners
 
+        void Spawn2DSpriteBurst(Sprite spr, Vector3 pos, Vector3 vel, Vector3 startScale, Vector3 endScale,
+                                Color col, float life, float gravity, float rotDeg, float rotSpeed, int order = 35)
+        {
+            if (!spr) return;
+            var go = new GameObject("FX2D_" + spr.name);
+            go.transform.SetParent(transform, false);
+            go.transform.position = pos;
+            go.transform.localScale = startScale;
+            go.transform.rotation = Quaternion.Euler(0f, 0f, rotDeg);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = spr;
+            sr.color = col;
+            sr.sortingOrder = order;
+            spriteBursts.Add(new SpriteBurst2D
+            {
+                tr = go.transform, sr = sr, vel = vel,
+                startScale = startScale, endScale = endScale, color = col,
+                life = life, gravity = gravity, rotSpeed = rotSpeed,
+            });
+        }
+
+        public void SpawnInkSlash(Vector2 pos, int facing, bool heavy, FighterId attackerId = FighterId.Ronin)
+        {
+            Ensure2DVfxSprites();
+            Sprite spr = sprInkSlash;
+            Color tint = Color.white;
+            float scMult = 1f;
+            float rotSpeed = -facing * 45f;
+
+            switch (attackerId)
+            {
+                case FighterId.Spark:
+                    spr = sprClawSwipe ? sprClawSwipe : (GetFighterImpactSprite(FighterId.Spark) ?? sprInkSlash);
+                    scMult = 1.08f;
+                    rotSpeed = -facing * 28f;
+                    break;
+                case FighterId.Titan:
+                    spr = sprHammerArc ? sprHammerArc : sprInkSlash;
+                    scMult = 1.18f;
+                    rotSpeed = -facing * 55f;
+                    break;
+                case FighterId.Phantom:
+                    spr = GetFighterImpactSprite(FighterId.Phantom) ?? sprInkSlash;
+                    scMult = 1.16f;
+                    rotSpeed = -facing * 65f;
+                    break;
+                case FighterId.Berserk:
+                    spr = heavy ? (GetFighterImpactSprite(FighterId.Berserk) ?? sprInkSlash) : sprInkSlash;
+                    scMult = 1.12f;
+                    break;
+                case FighterId.Frost:
+                    tint = new Color(0.68f, 0.88f, 0.98f, 1f);
+                    break;
+                case FighterId.Valkyrie:
+                    tint = new Color(1.0f, 0.86f, 0.48f, 1f);
+                    break;
+                case FighterId.Pyro:
+                    spr = sprHammerArc ? sprHammerArc : sprInkSlash;
+                    tint = new Color(1.0f, 0.72f, 0.34f, 1f);
+                    break;
+                case FighterId.Chronos:
+                    tint = new Color(0.96f, 0.80f, 0.38f, 1f);
+                    break;
+                case FighterId.Arcanus:
+                    tint = new Color(0.86f, 0.42f, 0.68f, 1f);
+                    break;
+                case FighterId.Vector:
+                    spr = GetFighterImpactSprite(FighterId.Vector) ?? sprInkSlash;
+                    scMult = 0.88f;
+                    rotSpeed = 0f;
+                    break;
+            }
+
+            if (!spr) return;
+            float sc = (heavy ? 1.50f : 1.08f) * scMult;
+            Vector3 s0 = new Vector3(facing * sc * 0.72f, sc * 0.72f, 1f);
+            Vector3 s1 = new Vector3(facing * sc * 1.25f, sc * 1.18f, 1f);
+            float ang = facing > 0 ? Random.Range(-16f, 14f) : Random.Range(-14f, 16f);
+            Spawn2DSpriteBurst(spr, new Vector3(pos.x, pos.y, -0.32f), new Vector3(facing * 1.8f, 0f, 0f),
+                s0, s1, tint, heavy ? 0.24f : 0.17f, 0f, ang, rotSpeed, order: 36);
+        }
+
+        public void SpawnGroundBloodPool(Vector2 hitPos, bool heavy)
+        {
+            Ensure2DVfxSprites();
+            if (!sprBloodPool) return;
+            float surfaceY = 0f;
+            if (SmashMode.Instance && SmashMode.Instance.Arena)
+                surfaceY = SmashMode.Instance.Arena.SampleSurfaceBelow(hitPos.x, hitPos.y + 0.5f, Time.time);
+
+            var go = new GameObject("BloodPoolDecal2D");
+            go.transform.SetParent(transform, false);
+            float xOff = Random.Range(-0.45f, 0.45f);
+            go.transform.position = new Vector3(hitPos.x + xOff, surfaceY + 0.04f, 0.09f);
+            float sc = heavy ? Random.Range(0.95f, 1.45f) : Random.Range(0.55f, 0.88f);
+            go.transform.localScale = new Vector3((Random.value > 0.5f ? sc : -sc), sc * 0.42f, 1f);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sprBloodPool;
+            sr.color = new Color(0.88f, 0.82f, 0.82f, heavy ? 0.90f : 0.76f);
+            sr.sortingOrder = 6;
+
+            bloodDecals.Enqueue(go);
+            while (bloodDecals.Count > MaxBloodDecals)
+            {
+                var old = bloodDecals.Dequeue();
+                if (old) Destroy(old);
+            }
+        }
+
         public void SpawnHitBurst(Vector2 pos, Color accent, bool heavy, bool blocked)
         {
+            SpawnHitBurst(pos, accent, heavy, blocked, null, 1);
+        }
+
+        public void SpawnHitBurst(Vector2 pos, Color accent, bool heavy, bool blocked, FighterId? attackerId, int facing = 1)
+        {
+            Ensure2DVfxSprites();
             Vector3 p = new Vector3(pos.x, pos.y, -0.40f);
-            Color core = blocked ? new Color(0.45f, 0.88f, 1f, 1f) : Color.Lerp(accent, Color.white, 0.30f);
+            int dir = facing >= 0 ? 1 : -1;
 
-            // 1. Anime procedural starburst shader flash (zero spheres!)
-            float burstSize = heavy ? 3.2f : 1.85f;
-            var burstMat = MakeImpactMat(core, heavy ? 12f : 8f, heavy ? 3.8f : 3.0f);
-            SpawnQuad(p, Vector3.zero, Vector3.one * (burstSize * 0.45f), Vector3.one * burstSize,
-                core, heavy ? 0.24f : 0.16f, burstMat, FxMode.ShaderProgress, 1f, 0f, Random.Range(-180f, 180f), Quaternion.Euler(0f, 0f, Random.Range(0f, 360f)));
-
-            // 2. Expanding plasma shockwave ring shader facing camera
-            SpawnRing(p + Vector3.back * 0.04f, accent, heavy ? 1.1f : 0.65f, heavy ? 4.2f : 2.3f, heavy ? 0.30f : 0.20f, false);
-
-            // 3. High-velocity plasma spark needles (EnergyBeam shader quads!)
-            int count = heavy ? 12 : 6;
-            for (int i = 0; i < count; i++)
+            if (blocked)
             {
-                float ang = (i / (float)count) * Mathf.PI * 2f + Random.Range(-0.24f, 0.24f);
-                float spd = Random.Range(heavy ? 8f : 5f, heavy ? 18f : 11f);
-                Vector3 vel = new Vector3(Mathf.Cos(ang) * spd, Mathf.Sin(ang) * spd, Random.Range(-0.4f, 0.4f));
-                Color sc = i % 2 == 0 ? Color.white : accent;
-                var sm = MakeBeamMat(sc, 16f, 3.0f);
-                Quaternion rot = Quaternion.Euler(0f, 0f, ang * Mathf.Rad2Deg);
-                SpawnQuad(p, vel, new Vector3(heavy ? 0.95f : 0.60f, heavy ? 0.20f : 0.14f, 1f),
-                    new Vector3(0.12f, 0.04f, 1f), sc, Random.Range(0.18f, 0.32f), sm, FxMode.StandardFade, 0.91f, 9f, 0f, rot);
+                // Hand-drawn tarnished gold occult ward clash + ash puff (ZERO neon starburst!)
+                Color wardGold = new Color(0.96f, 0.78f, 0.36f, 0.92f);
+                if (sprOccultSigil)
+                    Spawn2DSpriteBurst(sprOccultSigil, p, Vector3.zero, Vector3.one * 0.45f, Vector3.one * 1.15f, wardGold, 0.22f, 0f, Random.Range(0f, 360f), 110f, order: 42);
+                if (sprInkSmoke)
+                    Spawn2DSpriteBurst(sprInkSmoke, p, new Vector3(Random.Range(-1f, 1f), 0.8f, 0f), Vector3.one * 0.35f, Vector3.one * 0.95f, new Color(0.75f, 0.68f, 0.58f, 0.70f), 0.24f, 0f, Random.Range(-30f, 30f), 40f, order: 39);
+                return;
             }
+
+            // 1. Hand-drawn Darkest Dungeon Crimson Arterial Blood Splash!
+            if (sprBloodSplash)
+            {
+                float sc = heavy ? 1.42f : 0.88f;
+                float flipX = Random.value > 0.5f ? 1f : -1f;
+                Spawn2DSpriteBurst(sprBloodSplash, p, new Vector3(flipX * 1.4f, 0.8f, 0f),
+                    new Vector3(flipX * sc * 0.52f, sc * 0.52f, 1f),
+                    new Vector3(flipX * sc * 1.25f, sc * 1.18f, 1f),
+                    Color.white, heavy ? 0.36f : 0.24f, 2.5f, Random.Range(-28f, 28f), flipX * -25f, order: 40);
+
+                // Secondary dark arterial blood droplets flying under gravity (hand-drawn ink drops, zero neon!)
+                int drops = heavy ? 5 : 3;
+                for (int i = 0; i < drops; i++)
+                {
+                    float ang = Random.Range(-0.3f, Mathf.PI + 0.3f);
+                    float spd = Random.Range(heavy ? 5.5f : 3.5f, heavy ? 11.5f : 7.5f);
+                    Vector3 vel = new Vector3(Mathf.Cos(ang) * spd, Mathf.Sin(ang) * spd + 1.5f, 0f);
+                    float dsc = heavy ? Random.Range(0.24f, 0.42f) : Random.Range(0.18f, 0.30f);
+                    Color bCol = i % 2 == 0 ? new Color(0.95f, 0.90f, 0.90f, 0.95f) : new Color(0.68f, 0.22f, 0.22f, 0.90f);
+                    Spawn2DSpriteBurst(sprBloodSplash, p, vel, Vector3.one * dsc, Vector3.one * (dsc * 0.45f),
+                        bCol, Random.Range(0.24f, 0.42f), 22f, Random.Range(0f, 360f), Random.Range(-220f, 220f), order: 39);
+                }
+            }
+
+            // 2. Signature per-fighter hand-drawn damage impact sprite (claw gouges, molten hammer, scythe crescent, ice shatter, etc.)!
+            Sprite sigSpr = GetFighterImpactSprite(attackerId);
+            if (sigSpr != null)
+            {
+                bool directional = attackerId == FighterId.Spark
+                    || attackerId == FighterId.Phantom
+                    || attackerId == FighterId.Valkyrie
+                    || attackerId == FighterId.Vector
+                    || attackerId == FighterId.Berserk;
+                float sxSign = directional ? dir : (Random.value > 0.5f ? 1f : -1f);
+                float s0 = heavy ? 0.68f : 0.46f;
+                float s1 = heavy ? 1.56f : 1.02f;
+                float life = heavy ? 0.32f : 0.21f;
+                float ang = attackerId == FighterId.Ronin
+                    ? Random.Range(-8f, 8f)
+                    : Random.Range(-22f, 22f);
+                float spin = (attackerId == FighterId.Chronos || attackerId == FighterId.Frost || attackerId == FighterId.Titan)
+                    ? dir * 32f
+                    : 0f;
+
+                Spawn2DSpriteBurst(sigSpr, p + Vector3.back * 0.06f, new Vector3(dir * (heavy ? 0.6f : 0.9f), 0.15f, 0f),
+                    new Vector3(sxSign * s0, s0, 1f),
+                    new Vector3(sxSign * s1, s1, 1f),
+                    Color.white, life, 0f, ang, spin, order: 42);
+            }
+            else if (heavy && sprInkSmoke)
+            {
+                // Generic heavy hit fallback (never hardcodes the Inquisition Cross for non-Inquisitor hits!)
+                Spawn2DSpriteBurst(sprInkSmoke, p + Vector3.back * 0.05f, Vector3.zero,
+                    Vector3.one * 0.65f, Vector3.one * 1.45f,
+                    new Color(0.85f, 0.24f, 0.18f, 0.85f), 0.28f, 0f, Random.Range(-18f, 18f), 25f, order: 41);
+            }
+
+            // 3. Persistent dark blood splatter staining the gothic stone floor below!
+            SpawnGroundBloodPool(pos, heavy);
         }
 
         public void SpawnDust(Vector2 pos, int count = 5, float spread = 1f)
         {
-            Vector3 p = new Vector3(pos.x, pos.y + 0.10f, -0.15f);
-            Color c = new Color(0.86f, 0.92f, 1.0f, 0.55f);
-            for (int i = 0; i < count; i++)
+            Ensure2DVfxSprites();
+            if (!sprInkSmoke) return;
+            Vector3 p = new Vector3(pos.x, pos.y + 0.16f, -0.15f);
+            int n = Mathf.Clamp(count, 1, 5);
+            for (int i = 0; i < n; i++)
             {
-                Vector3 vel = new Vector3(Random.Range(-3.5f, 3.5f) * spread, Random.Range(0.9f, 3.2f), Random.Range(-0.2f, 0.2f));
-                var mat = MakeImpactMat(c, 5f, 1.1f);
-                SpawnQuad(p, vel, Vector3.one * 0.35f, Vector3.one * 1.05f, c, Random.Range(0.20f, 0.34f),
-                    mat, FxMode.ShaderProgress, 0.90f, 2.5f, Random.Range(-90f, 90f), Quaternion.Euler(0f, 0f, Random.Range(0f, 360f)));
+                Vector3 vel = new Vector3(Random.Range(-2.4f, 2.4f) * spread, Random.Range(0.5f, 1.8f), 0f);
+                float sc0 = Random.Range(0.28f, 0.45f);
+                float sc1 = Random.Range(0.68f, 1.05f);
+                Color ash = new Color(0.72f, 0.68f, 0.64f, 0.56f);
+                Spawn2DSpriteBurst(sprInkSmoke, p + new Vector3(Random.Range(-0.2f, 0.2f), 0f, 0f), vel,
+                    Vector3.one * sc0, Vector3.one * sc1, ash, Random.Range(0.24f, 0.38f), 0.8f,
+                    Random.Range(-30f, 30f), Random.Range(-55f, 55f), order: 16);
             }
         }
 
         public void SpawnJumpRing(Vector2 pos, Color color)
         {
-            SpawnRing(new Vector3(pos.x, pos.y + 0.06f, 0f), color, 0.7f, 2.5f, 0.26f, true);
+            Ensure2DVfxSprites();
+            // Hand-drawn Darkest Dungeon stone ash & ink smoke puffs under boots (ZERO neon ring!)
+            if (sprInkSmoke)
+            {
+                Vector3 p = new Vector3(pos.x, pos.y + 0.14f, -0.16f);
+                Color dust = new Color(0.78f, 0.72f, 0.66f, 0.68f);
+                Spawn2DSpriteBurst(sprInkSmoke, p, new Vector3(-1.8f, 0.55f, 0f), new Vector3(-0.35f, 0.26f, 1f), new Vector3(-0.95f, 0.68f, 1f), dust, 0.28f, 0.5f, 12f, 35f, order: 18);
+                Spawn2DSpriteBurst(sprInkSmoke, p, new Vector3(+1.8f, 0.55f, 0f), new Vector3(+0.35f, 0.26f, 1f), new Vector3(+0.95f, 0.68f, 1f), dust, 0.28f, 0.5f, -12f, -35f, order: 18);
+            }
+        }
+
+        /// <summary>
+        /// High-visibility Dark Fantasy teleport windup telegraph (Phantom Up+L BackstabBlink & Chronos TimeBlink / TimeRewind).
+        /// Spawns a contracting occult/clockwork seal + mist vortex at origin AND an arrival omen at the destination!
+        /// </summary>
+        public void SpawnTeleportTelegraph(Vector2 origin, Vector2 targetHint, bool hasTarget, Color color, float duration, FighterId fid = FighterId.Phantom)
+        {
+            Ensure2DVfxSprites();
+            float life = Mathf.Clamp(duration, 0.14f, 0.75f);
+            Vector3 p0 = new Vector3(origin.x, origin.y + 1.02f, -0.28f);
+            bool isChronos = fid == FighterId.Chronos;
+            Color sealCol = isChronos
+                ? new Color(0.98f, 0.80f, 0.30f, 0.96f)
+                : new Color(Mathf.Max(color.r, 0.88f), Mathf.Min(color.g, 0.20f), Mathf.Min(color.b, 0.22f), 0.94f);
+            Color destSealCol = isChronos
+                ? new Color(1.0f, 0.88f, 0.42f, 0.90f)
+                : new Color(0.96f, 0.16f, 0.14f, 0.88f);
+            Color mistCol = isChronos
+                ? new Color(0.76f, 0.62f, 0.32f, 0.68f)
+                : new Color(0.14f, 0.08f, 0.12f, 0.82f);
+
+            // 1. Contracting occult / clockwork sigil around caster as they dissolve
+            if (sprOccultSigil)
+            {
+                Spawn2DSpriteBurst(sprOccultSigil, p0, Vector3.zero,
+                    Vector3.one * 1.72f, Vector3.one * 0.22f, sealCol, life, 0f, 0f, isChronos ? -360f : 320f, order: 38);
+            }
+            // 2. Swirling mist pulling inward & rising at origin
+            if (sprInkSmoke)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    float ang = (i / 3f) * Mathf.PI * 2f;
+                    Vector3 off = new Vector3(Mathf.Cos(ang) * 0.65f, Mathf.Sin(ang) * 0.45f, 0f);
+                    Vector3 vel = -off * (1.5f / life) + Vector3.up * 0.9f;
+                    Spawn2DSpriteBurst(sprInkSmoke, p0 + off, vel,
+                        Vector3.one * 0.52f, Vector3.one * 1.28f, mistCol, life * 1.05f, 0f, ang * Mathf.Rad2Deg, isChronos ? -110f : 95f, order: 37);
+                }
+            }
+            // 3. Ominous arrival omen at destination so opponents can read & parry/dodge!
+            if (hasTarget)
+            {
+                Vector3 p1 = new Vector3(targetHint.x, targetHint.y + 1.0f, -0.26f);
+                if (sprOccultSigil)
+                {
+                    Spawn2DSpriteBurst(sprOccultSigil, p1, Vector3.zero,
+                        Vector3.one * 0.24f, Vector3.one * 1.38f, destSealCol, life, 0f, 45f, isChronos ? 260f : -240f, order: 37);
+                }
+                if (sprInkSmoke)
+                {
+                    Spawn2DSpriteBurst(sprInkSmoke, p1, Vector3.up * 0.65f,
+                        Vector3.one * 0.30f, Vector3.one * 1.22f, mistCol, life, 0f, 0f, isChronos ? 90f : -80f, order: 36);
+                }
+            }
         }
 
         public void SpawnGroundShockwave(Vector2 pos, Color color, float radius)
         {
-            Vector3 p = new Vector3(pos.x, pos.y + 0.08f, 0f);
-            SpawnRing(p, color, 0.9f, radius * 2.4f, 0.38f, true);
-            SpawnRing(p + Vector3.up * 0.10f, Color.white, 0.7f, radius * 1.7f, 0.28f, true);
-            SpawnDust(pos, 8, 2.2f);
+            Ensure2DVfxSprites();
+            Vector3 p = new Vector3(pos.x, pos.y + 0.12f, -0.18f);
+            float sc = Mathf.Clamp(radius * 0.72f, 0.9f, 2.6f);
+            if (sprOccultSigil)
+            {
+                Color sigCol = new Color(0.86f, 0.20f, 0.14f, 0.86f);
+                Spawn2DSpriteBurst(sprOccultSigil, p, Vector3.zero, new Vector3(sc * 0.45f, sc * 0.18f, 1f),
+                    new Vector3(sc * 1.45f, sc * 0.42f, 1f), sigCol, 0.36f, 0f, 0f, 0f, order: 17);
+            }
+            SpawnDust(pos, 5, 2.0f);
         }
 
         public void SpawnWallBounce(Vector2 pos, int wallSide, Color color)
         {
-            Vector3 p = new Vector3(pos.x, pos.y, -0.20f);
-            var mat = MakeShockwaveMat(color, 0.16f, 16f, 3.4f);
-            SpawnQuad(p, Vector3.zero, Vector3.one * 0.8f, Vector3.one * 4.2f, color, 0.34f,
-                mat, FxMode.ShaderProgress, 1f, 0f, 0f, Quaternion.Euler(0f, 90f, 0f));
-            for (int i = 0; i < 8; i++)
-            {
-                Vector3 vel = new Vector3(-wallSide * Random.Range(5f, 14f), Random.Range(-7f, 9f), Random.Range(-0.4f, 0.4f));
-                float ang = Mathf.Atan2(vel.y, vel.x) * Mathf.Rad2Deg;
-                var sm = MakeBeamMat(color, 14f, 2.8f);
-                SpawnQuad(p, vel, new Vector3(0.75f, 0.18f, 1f), new Vector3(0.10f, 0.04f, 1f),
-                    color, 0.30f, sm, FxMode.StandardFade, 0.92f, 11f, 0f, Quaternion.Euler(0f, 0f, ang));
-            }
+            Ensure2DVfxSprites();
+            Vector3 p = new Vector3(pos.x, pos.y, -0.24f);
+            if (sprBloodSplash)
+                Spawn2DSpriteBurst(sprBloodSplash, p, new Vector3(-wallSide * 2.2f, 0.5f, 0f), Vector3.one * 0.6f, Vector3.one * 1.45f, Color.white, 0.32f, 2.0f, Random.Range(-25f, 25f), 0f, order: 38);
+            if (sprInkSmoke)
+                Spawn2DSpriteBurst(sprInkSmoke, p, new Vector3(-wallSide * 1.6f, 1.0f, 0f), Vector3.one * 0.55f, Vector3.one * 1.55f, new Color(0.68f, 0.62f, 0.58f, 0.75f), 0.34f, 1.0f, 0f, -wallSide * 45f, order: 37);
         }
 
         public void SpawnAfterimage(Vector2 pos, Color color, float height)
         {
-            Vector3 p = new Vector3(pos.x, pos.y + height * 0.95f, 0.05f);
-            Color c = new Color(color.r, color.g, color.b, 0.62f);
-            var mat = MakeOrbMat(c, Color.white, 2.2f, 6.0f);
-            SpawnMeshPrim(PrimitiveType.Capsule, p, Vector3.zero,
-                new Vector3(0.55f, 0.88f * height, 0.48f), new Vector3(0.30f, 0.85f * height, 0.30f),
-                c, 0.22f, mat, FxMode.StandardFade, 1f, 0f, 0f);
+            Ensure2DVfxSprites();
+            // Dark smoky ink shadow trail (ZERO glowing 3D neon capsule!)
+            if (sprInkSmoke)
+            {
+                Vector3 p = new Vector3(pos.x, pos.y + height * 0.72f, 0.05f);
+                Color shadow = new Color(0.18f, 0.14f, 0.16f, 0.64f);
+                Spawn2DSpriteBurst(sprInkSmoke, p, new Vector3(0f, 0.45f, 0f),
+                    new Vector3(0.62f, 0.85f * height, 1f), new Vector3(0.95f, 1.05f * height, 1f),
+                    shadow, 0.24f, 0f, Random.Range(-18f, 18f), Random.Range(-30f, 30f), order: 15);
+            }
         }
 
-        public void SpawnUltActivation(Vector2 pos, Color color)
+        public void SpawnUltActivation(Vector2 pos, Color color, FighterId? attackerId = null)
         {
-            Vector3 p = new Vector3(pos.x, pos.y + 1.0f, -0.35f);
-            SpawnRing(p, color, 0.9f, 7.6f, 0.48f, false);
-            SpawnRing(p, Color.white, 0.7f, 5.2f, 0.36f, false);
-
-            var burstMat = MakeImpactMat(color, 16f, 4.0f);
-            SpawnQuad(p, Vector3.zero, Vector3.one * 1.4f, Vector3.one * 5.6f, color, 0.38f,
-                burstMat, FxMode.ShaderProgress, 1f, 0f, 140f, Quaternion.identity);
-
-            // Crackling vertical sky-beam using EnergyBeam shader!
-            SpawnSkyPillar(pos.x, 16f, color, 2.2f, 0.46f);
+            Ensure2DVfxSprites();
+            Vector3 p = new Vector3(pos.x, pos.y + 1.25f, -0.35f);
+            Sprite sigSpr = GetFighterImpactSprite(attackerId) ?? sprOccultSigil;
+            if (sigSpr)
+            {
+                Spawn2DSpriteBurst(sigSpr, p, Vector3.zero,
+                    Vector3.one * 0.85f, Vector3.one * 2.65f, Color.white, 0.54f, 0f, 0f, 0f, order: 45);
+            }
+            if (sprOccultSigil)
+            {
+                Spawn2DSpriteBurst(sprOccultSigil, p + Vector3.forward * 0.04f, Vector3.zero,
+                    Vector3.one * 0.7f, Vector3.one * 2.9f, new Color(color.r, color.g, color.b, 0.88f), 0.50f, 0f, 0f, 95f, order: 43);
+            }
+            if (sprBloodSplash)
+            {
+                Spawn2DSpriteBurst(sprBloodSplash, p, Vector3.up * 1.2f,
+                    Vector3.one * 0.9f, Vector3.one * 2.3f, Color.white, 0.44f, 1.5f, 0f, 0f, order: 44);
+            }
+            SpawnDust(pos, 5, 2.2f);
         }
 
         /// <summary>Real 3D interlocking iron+emerald chain & barbed reaper hook (Phantom Side-Spec).</summary>
@@ -593,376 +944,294 @@ namespace FPS.Smash
             chains.Add(ch);
         }
 
-        /// <summary>Erupting 3D jagged seismic magma-rock spikes (Titan ground slams & seismic rift).</summary>
+        /// <summary>Dark Fantasy 2D ground-splitting stone/blood shockwave eruptions (Executioner slams).</summary>
         public void SpawnEarthSpikes(Vector2 pos, float radius = 2.2f, int count = 3)
         {
+            Ensure2DVfxSprites();
             for (int i = 0; i < count; i++)
             {
                 float t = count == 1 ? 0f : (i / (float)(count - 1)) * 2f - 1f;
                 float x = pos.x + t * radius * 0.72f;
-                float sc = (1.15f - Mathf.Abs(t) * 0.35f) * Mathf.Clamp(radius * 0.45f, 0.75f, 1.45f);
-                var go = InstantiateVfx("EarthSpike");
-                if (!go) return;
-                go.transform.rotation = Quaternion.Euler(0f, t * 28f, -t * 14f);
-                Vector3 pEnd = new Vector3(x, pos.y, -0.10f);
-                meshPops.Add(new MeshPopFx
-                {
-                    tr = go.transform,
-                    startPos = pEnd + Vector3.down * 1.1f,
-                    endPos = pEnd,
-                    startScale = new Vector3(sc, 0.1f, sc),
-                    peakScale = Vector3.one * sc,
-                    endScale = new Vector3(sc * 0.6f, 0.02f, sc * 0.6f),
-                    age = 0f, life = 0.56f, riseFrac = 0.16f, holdFrac = 0.62f,
-                });
+                Vector3 p = new Vector3(x, pos.y + 0.35f, -0.22f);
+                if (sprInkSmoke)
+                    Spawn2DSpriteBurst(sprInkSmoke, p, new Vector3(t * 1.4f, 2.2f, 0f), Vector3.one * 0.45f, Vector3.one * 1.35f, new Color(0.55f, 0.48f, 0.44f, 0.78f), 0.44f, 4.5f, t * -25f, t * 40f, order: 28);
+                if (sprBloodSplash && i == count / 2)
+                    Spawn2DSpriteBurst(sprBloodSplash, p + Vector3.up * 0.25f, Vector3.up * 1.8f, Vector3.one * 0.55f, Vector3.one * 1.45f, Color.white, 0.36f, 3.0f, 0f, 0f, order: 30);
             }
+            SpawnGroundShockwave(pos, new Color(0.88f, 0.28f, 0.10f), radius);
         }
 
-        /// <summary>Crackling 3D electric lightning bolts bursting around Spark.</summary>
+        /// <summary>Dark Fantasy 2D feral claw-slash bursts (Werewolf flurries — zero neon lightning!).</summary>
         public void SpawnLightningArcs(Vector2 pos, int count = 4)
         {
-            for (int i = 0; i < count; i++)
+            Ensure2DVfxSprites();
+            Sprite claw = sprClawSwipe ? sprClawSwipe : (GetFighterImpactSprite(FighterId.Spark) ?? sprInkSlash);
+            int n = Mathf.Clamp(count, 1, 4);
+            for (int i = 0; i < n; i++)
             {
-                var go = InstantiateVfx("LightningBolt");
-                if (!go) return;
-                float ang = (i / (float)count) * 360f + Random.Range(-22f, 22f);
-                go.transform.rotation = Quaternion.Euler(0f, Random.Range(-25f, 25f), ang);
-                Vector3 p = new Vector3(pos.x, pos.y + 1.0f, -0.25f);
-                float sc = Random.Range(0.75f, 1.20f);
-                meshPops.Add(new MeshPopFx
-                {
-                    tr = go.transform,
-                    startPos = p, endPos = p,
-                    startScale = Vector3.one * (sc * 0.35f),
-                    peakScale = Vector3.one * sc,
-                    endScale = Vector3.one * 0.02f,
-                    rotSpeed = new Vector3(0f, 0f, Random.Range(-180f, 180f)),
-                    age = 0f, life = 0.26f, riseFrac = 0.22f, holdFrac = 0.55f,
-                });
+                float ang = (i / (float)n) * 360f + Random.Range(-24f, 24f);
+                Vector3 p = new Vector3(pos.x, pos.y + 1.0f, -0.28f);
+                if (claw)
+                    Spawn2DSpriteBurst(claw, p, Vector3.zero, Vector3.one * 0.55f, Vector3.one * 1.20f, Color.white, 0.22f, 0f, ang, Random.Range(-70f, 70f), order: 36);
             }
         }
 
-        /// <summary>Colossal 3D descending celestial spear monument (Valkyrie SkyLightning & HeavenSpearsUlt).</summary>
+        /// <summary>Dark Fantasy 2D descending Seraphim judgment spear starburst & flame pillar (Valkyrie).</summary>
         public void SpawnHeavenSpear(float x, float groundY, float scale = 1.0f, float life = 0.52f)
         {
-            var go = InstantiateVfx("HeavenSpear");
-            if (!go) return;
-            Vector3 pEnd = new Vector3(x, groundY + 0.05f, -0.18f);
-            meshPops.Add(new MeshPopFx
+            Ensure2DVfxSprites();
+            SpawnSkyPillar(x, 14f, new Color(0.96f, 0.72f, 0.24f), 1.4f * scale, life);
+            Sprite burst = GetFighterImpactSprite(FighterId.Valkyrie) ?? sprOccultSigil;
+            if (burst)
             {
-                tr = go.transform,
-                startPos = pEnd + Vector3.up * 11.5f,
-                endPos = pEnd,
-                startScale = Vector3.one * (scale * 0.85f),
-                peakScale = Vector3.one * scale,
-                endScale = new Vector3(scale * 0.15f, scale * 1.1f, scale * 0.15f),
-                rotSpeed = new Vector3(0f, 95f, 0f),
-                age = 0f, life = life, riseFrac = 0.18f, holdFrac = 0.65f,
-            });
+                Spawn2DSpriteBurst(burst, new Vector3(x, groundY + 1.35f, -0.32f), Vector3.down * 1.2f,
+                    Vector3.one * (0.9f * scale), Vector3.one * (2.2f * scale), new Color(1.0f, 0.92f, 0.65f, 1f), life, 0f, 0f, 0f, order: 42);
+            }
         }
 
-        /// <summary>Sculpted translucent 3D glacier crystal prison encasing a frozen fighter (Frost).</summary>
+        /// <summary>Dark Fantasy 2D frost-bound occult crypt seal around a frozen target (Frost Knight).</summary>
         public void SpawnIcePrison(Vector2 pos, float duration = 1.15f)
         {
-            var go = InstantiateVfx("IcePrison");
-            if (!go) return;
-            Vector3 p = new Vector3(pos.x, pos.y, -0.04f);
-            go.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
-            meshPops.Add(new MeshPopFx
-            {
-                tr = go.transform,
-                startPos = p + Vector3.down * 0.6f,
-                endPos = p,
-                startScale = new Vector3(0.4f, 0.1f, 0.4f),
-                peakScale = new Vector3(1.08f, 1.05f, 1.08f),
-                endScale = new Vector3(1.35f, 0.05f, 1.35f),
-                age = 0f, life = Mathf.Max(0.4f, duration), riseFrac = 0.10f, holdFrac = 0.86f,
-            });
+            Ensure2DVfxSprites();
+            Vector3 p = new Vector3(pos.x, pos.y + 1.0f, -0.24f);
+            Color frostTint = new Color(0.68f, 0.82f, 0.92f, 0.86f);
+            if (sprOccultSigil)
+                Spawn2DSpriteBurst(sprOccultSigil, p, Vector3.zero, Vector3.one * 0.75f, Vector3.one * 1.35f, frostTint, Mathf.Max(0.4f, duration), 0f, 0f, 24f, order: 34);
+            if (sprInkSmoke)
+                Spawn2DSpriteBurst(sprInkSmoke, p, Vector3.up * 0.5f, Vector3.one * 0.55f, Vector3.one * 1.45f, new Color(0.74f, 0.84f, 0.92f, 0.52f), 0.55f, 0f, 0f, -25f, order: 32);
         }
 
-        /// <summary>Giant spinning 3D golden clockwork gear ring (Chronos TimeBubble & TimeStopUlt).</summary>
+        /// <summary>Dark Fantasy 2D tarnished-gold clockwork occult sigil (Clockmaker TimeBubble & Ult).</summary>
         public void SpawnTimeGearBurst(Vector2 pos, float radius = 2.6f, float life = 0.65f)
         {
-            var go = InstantiateVfx("ChronoGear");
-            if (!go) return;
-            Vector3 p = new Vector3(pos.x, pos.y + 1.0f, -0.22f);
-            float sc = Mathf.Clamp(radius * 0.75f, 1.2f, 3.6f);
-            meshPops.Add(new MeshPopFx
-            {
-                tr = go.transform,
-                startPos = p, endPos = p,
-                startScale = Vector3.one * 0.35f,
-                peakScale = Vector3.one * sc,
-                endScale = Vector3.one * (sc * 1.25f),
-                rotSpeed = new Vector3(0f, 0f, 240f),
-                age = 0f, life = life, riseFrac = 0.20f, holdFrac = 0.65f,
-            });
+            Ensure2DVfxSprites();
+            Vector3 p = new Vector3(pos.x, pos.y + 1.0f, -0.25f);
+            float sc = Mathf.Clamp(radius * 0.65f, 1.0f, 2.8f);
+            if (sprOccultSigil)
+                Spawn2DSpriteBurst(sprOccultSigil, p, Vector3.zero, Vector3.one * (sc * 0.35f), Vector3.one * sc, new Color(0.92f, 0.72f, 0.28f, 0.86f), life, 0f, 0f, 140f, order: 36);
         }
 
-        /// <summary>Jagged 3D crimson-fire fury spikes erupting around Berserk (BloodlustRoar & Ult).</summary>
+        /// <summary>Dark Fantasy 2D crimson blood-fury eruption (Blood Berserk roar & Ult).</summary>
         public void SpawnRageBurst(Vector2 pos, float radius = 2.2f, float life = 0.48f)
         {
-            var go = InstantiateVfx("RageSpikes");
-            if (!go) return;
-            Vector3 p = new Vector3(pos.x, pos.y + 0.05f, -0.10f);
-            float sc = Mathf.Clamp(radius * 0.55f, 0.85f, 1.85f);
-            meshPops.Add(new MeshPopFx
-            {
-                tr = go.transform,
-                startPos = p + Vector3.down * 0.4f,
-                endPos = p,
-                startScale = new Vector3(sc * 0.3f, 0.05f, sc * 0.3f),
-                peakScale = Vector3.one * sc,
-                endScale = new Vector3(sc * 1.4f, 0.02f, sc * 1.4f),
-                rotSpeed = new Vector3(0f, 120f, 0f),
-                age = 0f, life = life, riseFrac = 0.16f, holdFrac = 0.58f,
-            });
+            Ensure2DVfxSprites();
+            Vector3 p = new Vector3(pos.x, pos.y + 0.95f, -0.26f);
+            float sc = Mathf.Clamp(radius * 0.62f, 0.9f, 2.2f);
+            if (sprBloodSplash)
+                Spawn2DSpriteBurst(sprBloodSplash, p, Vector3.up * 0.8f, Vector3.one * (sc * 0.45f), Vector3.one * sc, Color.white, life, 1.5f, 0f, 0f, order: 38);
+            if (sprOccultSigil)
+                Spawn2DSpriteBurst(sprOccultSigil, p, Vector3.zero, Vector3.one * (sc * 0.4f), Vector3.one * (sc * 1.25f), new Color(0.88f, 0.12f, 0.10f, 0.85f), life, 0f, 0f, -95f, order: 36);
         }
 
-        /// <summary>Crackling plasma laser beam (Arcanus Side-Spec / Vector Railgun).</summary>
+        /// <summary>Dark Fantasy hand-drawn cursed fire / occult stream (replaces old sci-fi laser beam!).</summary>
         public void SpawnBeam(Vector2 start, Vector2 end, Color color, float thickness = 0.42f, float life = 0.28f)
         {
+            Ensure2DVfxSprites();
             Vector2 delta = end - start;
-            float len = Mathf.Max(0.25f, delta.magnitude);
+            float len = Mathf.Max(0.4f, delta.magnitude);
             Vector3 mid = new Vector3((start.x + end.x) * 0.5f, (start.y + end.y) * 0.5f, -0.28f);
             float ang = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
 
-            var bm = MakeBeamMat(color, 18f, 3.6f);
-            SpawnQuad(mid, Vector3.zero, new Vector3(len, thickness * 2.4f, 1f), new Vector3(len, thickness * 0.25f, 1f),
-                color, life, bm, FxMode.StandardFade, 1f, 0f, 0f, Quaternion.Euler(0f, 0f, ang));
-
-            SpawnHitBurst(start, color, false, false);
+            if (sprCursedBolt)
+            {
+                Color tint = Color.Lerp(Color.white, new Color(color.r, color.g, color.b, 1f), 0.35f);
+                Spawn2DSpriteBurst(sprCursedBolt, mid, Vector3.zero,
+                    new Vector3(len * 0.58f, thickness * 1.65f, 1f),
+                    new Vector3(len * 0.62f, thickness * 0.45f, 1f),
+                    tint, life, 0f, ang, 0f, order: 38);
+            }
+            if (sprInkSmoke)
+                Spawn2DSpriteBurst(sprInkSmoke, new Vector3(start.x, start.y, -0.24f), Vector3.zero, Vector3.one * 0.45f, Vector3.one * 1.2f, new Color(0.35f, 0.25f, 0.26f, 0.75f), life, 0f, 0f, 40f, order: 36);
             SpawnHitBurst(end, color, true, false);
         }
 
-        /// <summary>Vertical sky-to-ground plasma lightning pillar (Valkyrie Down-Spec & Ultimate).</summary>
+        /// <summary>Dark Fantasy vertical judgment pillar of flame & dark ink (replaces old plasma laser pillar!).</summary>
         public void SpawnSkyPillar(float x, float height, Color color, float width = 1.6f, float life = 0.40f)
         {
-            Vector3 mid = new Vector3(x, height * 0.5f, -0.26f);
-            var bm = MakeBeamMat(color, 20f, 3.8f);
-            // EnergyBeam flows along UV.x, so rotate quad 90° around Z for vertical pillar!
-            SpawnQuad(mid, Vector3.zero, new Vector3(height, width * 2.2f, 1f), new Vector3(height, width * 0.2f, 1f),
-                color, life, bm, FxMode.StandardFade, 1f, 0f, 0f, Quaternion.Euler(0f, 0f, 90f));
-            SpawnGroundShockwave(new Vector2(x, 0.05f), color, width * 1.55f);
+            Ensure2DVfxSprites();
+            Vector3 mid = new Vector3(x, height * 0.45f, -0.26f);
+            if (sprCursedBolt)
+            {
+                Color tint = Color.Lerp(Color.white, new Color(color.r, color.g, color.b, 1f), 0.35f);
+                Spawn2DSpriteBurst(sprCursedBolt, mid, Vector3.down * 2.5f,
+                    new Vector3(height * 0.55f, width * 0.85f, 1f),
+                    new Vector3(height * 0.58f, width * 0.22f, 1f),
+                    tint, life, 0f, -90f, 0f, order: 39);
+            }
+            if (sprInquisitionCross)
+            {
+                Spawn2DSpriteBurst(sprInquisitionCross, new Vector3(x, 1.4f, -0.30f), Vector3.zero,
+                    Vector3.one * 0.85f, Vector3.one * 2.15f, Color.white, life, 0f, 0f, 0f, order: 41);
+            }
+            SpawnGroundShockwave(new Vector2(x, 0.05f), color, width * 1.45f);
         }
 
-        /// <summary>Emerald soul-drain heal burst (Phantom lifesteal & Medkit pickup).</summary>
+        /// <summary>Dark Fantasy blood-chalice / sacred heal burst (replaces neon green starburst!).</summary>
         public void SpawnHealBurst(Vector2 pos)
         {
-            Color em = new Color(0.16f, 1f, 0.52f, 1f);
-            SpawnRing(new Vector3(pos.x, pos.y + 0.95f, -0.25f), em, 0.6f, 2.8f, 0.34f, false);
-            var bm = MakeImpactMat(em, 8f, 2.8f);
-            SpawnQuad(new Vector3(pos.x, pos.y + 0.95f, -0.28f), Vector3.up * 0.8f, Vector3.one * 0.7f, Vector3.one * 2.2f,
-                em, 0.30f, bm, FxMode.ShaderProgress, 0.96f, 0f, 90f, Quaternion.identity);
+            Ensure2DVfxSprites();
+            Vector3 p = new Vector3(pos.x, pos.y + 1.05f, -0.32f);
+            if (sprInquisitionCross)
+                Spawn2DSpriteBurst(sprInquisitionCross, p, Vector3.up * 1.2f, Vector3.one * 0.55f, Vector3.one * 1.35f, new Color(1.0f, 0.86f, 0.58f, 0.92f), 0.36f, 0f, 0f, 0f, order: 41);
+            if (sprOccultSigil)
+                Spawn2DSpriteBurst(sprOccultSigil, p + Vector3.forward * 0.03f, Vector3.up * 0.5f, Vector3.one * 0.5f, Vector3.one * 1.45f, new Color(0.86f, 0.16f, 0.14f, 0.78f), 0.34f, 0f, 0f, 80f, order: 40);
         }
 
-        /// <summary>Radiant pickup collection celebration burst.</summary>
+        /// <summary>Dark Fantasy gothic relic pickup burst (antique gold sigil + ash cloud, ZERO neon rings!).</summary>
         public void SpawnPickupBurst(Vector2 pos, Color color)
         {
+            Ensure2DVfxSprites();
             Vector3 p = new Vector3(pos.x, pos.y + 0.35f, -0.35f);
-            SpawnRing(p, color, 0.6f, 3.8f, 0.38f, false);
-            SpawnRing(new Vector3(pos.x, Mathf.Max(0.06f, pos.y - 0.60f), 0f), color, 0.5f, 3.0f, 0.34f, true);
-            var bm = MakeImpactMat(color, 12f, 3.4f);
-            SpawnQuad(p, Vector3.zero, Vector3.one * 0.8f, Vector3.one * 3.0f, color, 0.30f,
-                bm, FxMode.ShaderProgress, 1f, 0f, 160f, Quaternion.identity);
+            if (sprOccultSigil)
+                Spawn2DSpriteBurst(sprOccultSigil, p, Vector3.zero, Vector3.one * 0.5f, Vector3.one * 1.65f, color, 0.36f, 0f, 0f, 110f, order: 42);
+            if (sprInkSmoke)
+                Spawn2DSpriteBurst(sprInkSmoke, p, Vector3.up * 0.9f, Vector3.one * 0.45f, Vector3.one * 1.4f, new Color(0.75f, 0.68f, 0.58f, 0.68f), 0.34f, 0f, 0f, -45f, order: 40);
         }
 
-        public void SpawnKOExplosion(Vector2 pos, Color color)
+        public void SpawnKOExplosion(Vector2 pos, Color color, FighterId? killerId = null)
         {
+            Ensure2DVfxSprites();
             Vector3 p = new Vector3(pos.x, pos.y + 1.0f, -0.38f);
-            SpawnRing(p, color, 1.0f, 10.5f, 0.58f, false);
-            SpawnRing(p, Color.white, 0.8f, 7.0f, 0.42f, false);
-            var bm = MakeImpactMat(color, 14f, 4.2f);
-            SpawnQuad(p, Vector3.zero, Vector3.one * 1.6f, Vector3.one * 7.2f, color, 0.44f,
-                bm, FxMode.ShaderProgress, 1f, 0f, 120f, Quaternion.identity);
-
-            for (int i = 0; i < 18; i++)
+            if (sprBloodSplash)
+                Spawn2DSpriteBurst(sprBloodSplash, p, Vector3.zero, Vector3.one * 1.2f, Vector3.one * 3.8f, Color.white, 0.58f, 1.5f, Random.Range(-25f, 25f), 0f, order: 45);
+            Sprite sigSpr = GetFighterImpactSprite(killerId) ?? sprOccultSigil;
+            if (sigSpr)
+                Spawn2DSpriteBurst(sigSpr, p + Vector3.back * 0.04f, Vector3.zero, Vector3.one * 1.0f, Vector3.one * 3.1f, Color.white, 0.52f, 0f, 0f, 0f, order: 46);
+            if (sprInkSmoke)
             {
-                float ang = (i / 18f) * Mathf.PI * 2f + Random.Range(-0.15f, 0.15f);
-                float spd = Random.Range(8f, 24f);
-                Vector3 vel = new Vector3(Mathf.Cos(ang) * spd, Mathf.Sin(ang) * spd, Random.Range(-0.5f, 0.5f));
-                Color sc = i % 3 == 0 ? Color.white : color;
-                var sm = MakeBeamMat(sc, 16f, 3.4f);
-                SpawnQuad(p, vel, new Vector3(1.2f, 0.24f, 1f), new Vector3(0.12f, 0.04f, 1f),
-                    sc, Random.Range(0.35f, 0.62f), sm, FxMode.StandardFade, 0.93f, 9f, 0f, Quaternion.Euler(0f, 0f, ang * Mathf.Rad2Deg));
+                for (int i = 0; i < 6; i++)
+                {
+                    float ang = (i / 6f) * Mathf.PI * 2f;
+                    Vector3 vel = new Vector3(Mathf.Cos(ang) * 6.5f, Mathf.Sin(ang) * 6.5f, 0f);
+                    Spawn2DSpriteBurst(sprInkSmoke, p, vel, Vector3.one * 0.7f, Vector3.one * 2.2f, new Color(0.24f, 0.16f, 0.18f, 0.80f), 0.54f, 1.5f, ang * Mathf.Rad2Deg, 60f, order: 43);
+                }
             }
+            SpawnGroundBloodPool(pos, true);
         }
 
+        /// <summary>Creates a hand-drawn 2D Dark Fantasy projectile sprite (ZERO glowing neon orbs or rings!).</summary>
         public GameObject CreateProjectileVisual(FighterId ownerId, Color accent, float radius, MoveFlags flags = MoveFlags.None)
         {
-            var go = new GameObject("SmashProj_" + ownerId);
+            Ensure2DVfxSprites();
+            var go = new GameObject("SmashProj2D_" + ownerId);
 
-            string vfxName = ResolveProjectileMeshName(ownerId, flags);
-            GameObject meshInst = !string.IsNullOrEmpty(vfxName) ? InstantiateVfx(vfxName, go.transform) : null;
+            Sprite spr = sprCursedBolt;
+            Color tint = Color.white;
+            if (ownerId == FighterId.Ronin || ownerId == FighterId.Phantom || ownerId == FighterId.Berserk)
+                spr = sprInkSlash ? sprInkSlash : sprCursedBolt;
+            else if ((flags & MoveFlags.LobGrenade) != 0 && sprRelicBomb)
+                spr = sprRelicBomb;
+            else if (ownerId == FighterId.Frost)
+                tint = new Color(0.74f, 0.86f, 0.96f, 1f);
+            else if (ownerId == FighterId.Valkyrie || ownerId == FighterId.Chronos)
+                tint = new Color(1.0f, 0.86f, 0.52f, 1f);
+            else if (ownerId == FighterId.Arcanus)
+                tint = new Color(0.92f, 0.55f, 0.62f, 1f);
 
-            if (meshInst != null)
+            var body = new GameObject("ProjSprite2D");
+            body.transform.SetParent(go.transform, false);
+            body.transform.localPosition = new Vector3(0f, 0f, -0.22f);
+            float sc = Mathf.Clamp(radius * 1.55f, 0.62f, 1.85f);
+            body.transform.localScale = Vector3.one * sc;
+            var sr = body.AddComponent<SpriteRenderer>();
+            sr.sprite = spr ? spr : sprBloodSplash;
+            sr.color = tint;
+            sr.sortingOrder = 32;
+
+            // Subtle dark-ink trailing smoke backing (zero bright neon ring!)
+            if (sprInkSmoke)
             {
-                float meshScale = Mathf.Clamp(radius * 1.75f, 0.65f, 2.2f);
-                if (ownerId == FighterId.Pyro && (flags & MoveFlags.MeteorRainUlt) != 0)
-                    meshScale = radius * 1.85f;
-                else if (ownerId == FighterId.Phantom || ownerId == FighterId.Berserk)
-                    meshScale = radius * 1.90f;
-                meshInst.transform.localScale = Vector3.one * meshScale;
+                var tr = new GameObject("ProjSmoke2D");
+                tr.transform.SetParent(go.transform, false);
+                tr.transform.localPosition = new Vector3(-0.18f, 0f, -0.18f);
+                tr.transform.localScale = Vector3.one * (sc * 0.72f);
+                var tsr = tr.AddComponent<SpriteRenderer>();
+                tsr.sprite = sprInkSmoke;
+                tsr.color = new Color(0.22f, 0.14f, 0.16f, 0.52f);
+                tsr.sortingOrder = 30;
             }
-            else
-            {
-                // Fallback swirling volumetric plasma orb core (EnergyOrb shader!)
-                var core = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                Destroy(core.GetComponent<Collider>());
-                core.transform.SetParent(go.transform, false);
-                core.transform.localScale = Vector3.one * (radius * 2.0f);
-                var cr = core.GetComponent<Renderer>();
-                cr.sharedMaterial = MakeOrbMat(accent, Color.white, 3.2f, 7.5f);
-                cr.shadowCastingMode = ShadowCastingMode.Off;
-            }
-
-            // Camera-facing plasma halo ring (ShockwaveRing shader!) for crisp 2.5D combat readability
-            var halo = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            Destroy(halo.GetComponent<Collider>());
-            halo.transform.SetParent(go.transform, false);
-            halo.transform.localPosition = new Vector3(0f, 0f, 0.12f);
-            halo.transform.localScale = Vector3.one * (radius * 2.8f);
-            var hm = MakeShockwaveMat(accent, 0.18f, 10f, 2.0f);
-            hm.SetFloat("_Progress", 0.38f);
-            var hr = halo.GetComponent<Renderer>();
-            hr.sharedMaterial = hm;
-            hr.shadowCastingMode = ShadowCastingMode.Off;
             return go;
         }
 
-        static string ResolveProjectileMeshName(FighterId ownerId, MoveFlags flags)
+        public static bool IsDirectionalProjectile(FighterId ownerId)
         {
-            if ((flags & MoveFlags.MeteorRainUlt) != 0) return "FireMeteor";
-            if ((flags & MoveFlags.LobGrenade) != 0) return "FlameGrenade";
-            switch (ownerId)
-            {
-                case FighterId.Ronin:    return "EnergyCrescent";
-                case FighterId.Arcanus:  return "ArcaneStar";
-                case FighterId.Phantom:  return "BoomerangScythe";
-                case FighterId.Valkyrie: return "LightSpear";
-                case FighterId.Frost:    return "IceLance";
-                case FighterId.Vector:   return "RailSlug";
-                case FighterId.Chronos:  return "ChronoGear";
-                case FighterId.Berserk:  return "ThrowingAxe";
-                default:                 return null;
-            }
+            return ownerId == FighterId.Ronin
+                || ownerId == FighterId.Valkyrie
+                || ownerId == FighterId.Frost
+                || ownerId == FighterId.Vector;
         }
 
+        public static void OrientProjectileVisual(Transform tr, FighterId ownerId, Vector2 vel, float dt)
+        {
+            if (!tr) return;
+            if (IsDirectionalProjectile(ownerId) && vel.sqrMagnitude > 0.01f)
+            {
+                float ang = Mathf.Atan2(vel.y, vel.x) * Mathf.Rad2Deg;
+                tr.rotation = Quaternion.Euler(0f, 0f, ang);
+            }
+            else
+            {
+                tr.Rotate(0f, 0f, -Mathf.Sign(vel.x == 0f ? 1f : vel.x) * 620f * dt);
+            }
+        }
         public GameObject CreateRuneVisual(Color accent, float radius)
         {
-            var go = new GameObject("GravityRune");
+            Ensure2DVfxSprites();
+            var go = new GameObject("OccultRune2D");
 
-            // Glowing rotating arcane sigil ring on floor (ShockwaveRing shader!)
-            var ring = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            Destroy(ring.GetComponent<Collider>());
-            ring.transform.SetParent(go.transform, false);
-            ring.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            ring.transform.localPosition = new Vector3(0f, 0.06f, 0f);
-            ring.transform.localScale = Vector3.one * (radius * 2.2f);
-            var rm = MakeShockwaveMat(accent, 0.20f, 12f, 2.8f);
-            rm.SetFloat("_Progress", 0.45f);
-            var rr = ring.GetComponent<Renderer>();
-            rr.sharedMaterial = rm;
-            rr.shadowCastingMode = ShadowCastingMode.Off;
-
-            // Real 3D Blender TrapMine / Rune Pedestal mesh!
-            var mine = InstantiateVfx("TrapMine", go.transform);
-            if (mine != null)
-            {
-                mine.transform.localPosition = Vector3.zero;
-                mine.transform.localScale = Vector3.one * 1.15f;
-            }
-            else
-            {
-                var core = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                Destroy(core.GetComponent<Collider>());
-                core.transform.SetParent(go.transform, false);
-                core.transform.localPosition = new Vector3(0f, 0.45f, 0f);
-                core.transform.localScale = Vector3.one * 0.44f;
-                var cr = core.GetComponent<Renderer>();
-                cr.sharedMaterial = MakeOrbMat(accent, Color.white, 3.2f, 6.0f);
-                cr.shadowCastingMode = ShadowCastingMode.Off;
-            }
+            var srGo = new GameObject("RuneSigil2D");
+            srGo.transform.SetParent(go.transform, false);
+            srGo.transform.localPosition = new Vector3(0f, 0.16f, -0.05f);
+            float sc = Mathf.Clamp(radius * 0.95f, 0.85f, 2.1f);
+            srGo.transform.localScale = new Vector3(sc, sc * 0.42f, 1f);
+            var sr = srGo.AddComponent<SpriteRenderer>();
+            sr.sprite = sprOccultSigil ? sprOccultSigil : sprBloodPool;
+            sr.color = new Color(0.92f, 0.20f, 0.14f, 0.90f);
+            sr.sortingOrder = 9;
             return go;
         }
 
-        /// <summary>Creates a distinct glowing shader hologram collectible pickup with vertical beacon & floor sigil.</summary>
+        /// <summary>Creates a hand-drawn 2D Gothic Relic arena pickup (ZERO glowing neon orbs or sci-fi beacons!).</summary>
         public GameObject CreatePickupVisual(PickupKind kind)
         {
+            Ensure2DVfxSprites();
             Color col = SmashSettings.PickupColor(kind);
-            var go = new GameObject("SmashPickup_" + kind);
+            var go = new GameObject("GothicRelic_" + kind);
 
-            // 1. Swirling translucent EnergyOrb outer shell (subtle so inner pickup icon reads clearly!)
-            var orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Destroy(orb.GetComponent<Collider>());
-            orb.transform.SetParent(go.transform, false);
-            orb.transform.localScale = Vector3.one * 0.92f;
-            var orR = orb.GetComponent<Renderer>();
-            orR.sharedMaterial = MakeOrbMat(new Color(col.r, col.g, col.b, 0.42f), col, 1.55f, 4.5f);
-            orR.shadowCastingMode = ShadowCastingMode.Off;
+            Sprite relicSpr = kind switch
+            {
+                PickupKind.Medkit     => sprRelicHeal,
+                PickupKind.PowerCore  => sprRelicPower,
+                PickupKind.SpeedBoost => sprRelicSpeed,
+                PickupKind.UltBattery => sprRelicUlt,
+                PickupKind.ShockMine  => sprRelicBomb,
+                _                     => sprRelicUlt,
+            };
 
-            // 2. Crisp silhouette inner icon core (cross for Medkit, diamond for Power, bolt for Speed, star for Ult, mine for Shock)
-            var iconMat = SmashRig.MakeMat(col, 0.15f, 0.85f, col * 2.2f);
-            if (kind == PickupKind.Medkit)
+            // 1. Subtle rotating dark-ink occult ward behind the gothic relic (soft candlelight tint, NO neon!)
+            if (sprOccultSigil)
             {
-                MakeIconPart(go.transform, new Vector3(0.46f, 0.16f, 0.16f), Vector3.zero, iconMat);
-                MakeIconPart(go.transform, new Vector3(0.16f, 0.46f, 0.16f), Vector3.zero, iconMat);
-            }
-            else if (kind == PickupKind.PowerCore)
-            {
-                MakeIconPart(go.transform, new Vector3(0.36f, 0.36f, 0.36f), new Vector3(45f, 45f, 0f), iconMat);
-            }
-            else if (kind == PickupKind.SpeedBoost)
-            {
-                MakeIconPart(go.transform, new Vector3(0.46f, 0.15f, 0.15f), new Vector3(0f, 0f, 32f), iconMat);
-                MakeIconPart(go.transform, new Vector3(0.46f, 0.15f, 0.15f), new Vector3(0f, 0f, -32f), iconMat);
-            }
-            else if (kind == PickupKind.UltBattery)
-            {
-                MakeIconPart(go.transform, new Vector3(0.24f, 0.50f, 0.24f), Vector3.zero, iconMat);
-                MakeIconPart(go.transform, new Vector3(0.50f, 0.24f, 0.24f), new Vector3(0f, 0f, 45f), iconMat);
-            }
-            else // ShockMine
-            {
-                MakeIconPart(go.transform, new Vector3(0.42f, 0.42f, 0.42f), new Vector3(35f, 35f, 35f), iconMat);
+                var sig = new GameObject("RelicWard2D");
+                sig.transform.SetParent(go.transform, false);
+                sig.transform.localPosition = new Vector3(0f, 0.05f, 0.04f);
+                sig.transform.localScale = Vector3.one * 0.78f;
+                var ssr = sig.AddComponent<SpriteRenderer>();
+                ssr.sprite = sprOccultSigil;
+                ssr.color = new Color(col.r, col.g, col.b, 0.42f);
+                ssr.sortingOrder = 16;
             }
 
-            // 3. Rotating holographic shockwave halo around the pickup
-            var halo = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            Destroy(halo.GetComponent<Collider>());
-            halo.transform.SetParent(go.transform, false);
-            halo.transform.localScale = Vector3.one * 1.45f;
-            var hm = MakeShockwaveMat(col, 0.18f, 8f, 2.2f);
-            hm.SetFloat("_Progress", 0.42f);
-            var hr = halo.GetComponent<Renderer>();
-            hr.sharedMaterial = hm;
-            hr.shadowCastingMode = ShadowCastingMode.Off;
-
-            // 4. Subtle vertical EnergyBeam beacon so pickups read immediately across giant arenas!
-            var beacon = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            Destroy(beacon.GetComponent<Collider>());
-            beacon.transform.SetParent(go.transform, false);
-            beacon.transform.localPosition = new Vector3(0f, 1.35f, 0.08f);
-            beacon.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
-            beacon.transform.localScale = new Vector3(3.4f, 0.72f, 1f);
-            var bm = MakeBeamMat(new Color(col.r, col.g, col.b, 0.42f), 5.0f, 1.8f);
-            var br = beacon.GetComponent<Renderer>();
-            br.sharedMaterial = bm;
-            br.shadowCastingMode = ShadowCastingMode.Off;
+            // 2. Crisp hand-drawn Darkest Dungeon 2D Gothic Relic sprite!
+            var icon = new GameObject("RelicSprite2D");
+            icon.transform.SetParent(go.transform, false);
+            icon.transform.localPosition = new Vector3(0f, 0.05f, -0.06f);
+            icon.transform.localScale = Vector3.one * 0.68f;
+            var isr = icon.AddComponent<SpriteRenderer>();
+            isr.sprite = relicSpr ? relicSpr : sprInquisitionCross;
+            isr.color = Color.white;
+            isr.sortingOrder = 18;
 
             return go;
-        }
-
-        static void MakeIconPart(Transform parent, Vector3 scale, Vector3 euler, Material mat)
-        {
-            var c = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Destroy(c.GetComponent<Collider>());
-            c.transform.SetParent(parent, false);
-            c.transform.localScale = scale;
-            c.transform.localEulerAngles = euler;
-            var r = c.GetComponent<Renderer>();
-            r.sharedMaterial = mat;
-            r.shadowCastingMode = ShadowCastingMode.Off;
         }
 
         // ------------------------------------------------------------------ internals

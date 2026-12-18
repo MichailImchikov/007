@@ -17,12 +17,16 @@ namespace FPS.Smash
         public static SmashMode Instance { get; private set; }
 
         // Network sub-opcodes routed through NetGame Msg.Smash
-        const byte OpPick = 0;    // Client -> Host: chosen FighterId + nick
-        const byte OpInput = 1;   // Client -> Host: SmashInputFrame
-        const byte OpRoster = 2;  // Host -> All: arena, stocks, fighter slots list
-        const byte OpSnap = 3;    // Host -> All: 30 Hz positions, states, hp, ult, projectiles
-        const byte OpFx = 4;      // Host -> All: hit burst, wall bounce, KO, combo, banner
-        const byte OpRestart = 5; // Host -> All: restart match
+        const byte OpPick = 0;      // Client -> Host: chosen FighterId + nick
+        const byte OpInput = 1;     // Client -> Host: SmashInputFrame
+        const byte OpRoster = 2;    // Host -> All: arena, stocks, fighter slots list
+        const byte OpSnap = 3;      // Host -> All: 30 Hz positions, states, hp, ult, projectiles, hooks
+        const byte OpFx = 4;        // Host -> All: hit burst, wall bounce, KO, shockwave, pickup
+        const byte OpRestart = 5;   // Host -> All: restart match
+        const byte OpFxEx = 6;      // Host -> All (reliable): beams, sky pillars, grapple, teleport telegraph, banners
+        const byte OpProjSpawn = 7; // Host -> All (reliable): immediate projectile creation with velocity & flags
+        const byte OpProjEnd = 8;   // Host -> All (reliable): immediate projectile end position
+        const byte OpCombo = 9;     // Host -> All (reliable): combo counter banner sync
 
         public SmashArena Arena { get; private set; }
         public SmashSim Sim { get; private set; }
@@ -42,8 +46,23 @@ namespace FPS.Smash
         ushort pendingLocalPressed;
         bool sentLocalPick;
 
-        // Client mirror visuals for host-simulated projectiles, gravity runes & arena pickups
-        readonly Dictionary<int, GameObject> clientProjVisuals = new Dictionary<int, GameObject>();
+        class ClientProjMirror
+        {
+            public int id;
+            public FighterId ownerFighter;
+            public GameObject go;
+            public Vector2 pos;
+            public Vector2 netTargetPos;
+            public Vector2 vel;
+            public bool gravityLob;
+            public float age;
+            public bool ended;
+            public float endGraceT;
+        }
+
+        // Client mirror visuals for host-simulated projectiles, spectral chains, gravity runes & arena pickups
+        readonly Dictionary<int, ClientProjMirror> clientProjMirrors = new Dictionary<int, ClientProjMirror>();
+        readonly Dictionary<int, int> clientHookHandles = new Dictionary<int, int>();
         readonly Dictionary<int, GameObject> clientRuneVisuals = new Dictionary<int, GameObject>();
         readonly Dictionary<int, GameObject> clientPickupVisuals = new Dictionary<int, GameObject>();
 
@@ -72,6 +91,9 @@ namespace FPS.Smash
             Hud = SmashHUD.Build(this);
 
             Sim.OnFxEvent += HandleSimFx;
+            Sim.OnExtraFx += HandleSimExtraFx;
+            Sim.OnProjectileSpawned += HandleSimProjSpawn;
+            Sim.OnProjectileEnded += HandleSimProjEnd;
             Sim.OnComboChanged += HandleCombo;
             Sim.OnKO += HandleKO;
 
@@ -211,9 +233,98 @@ namespace FPS.Smash
             me.pos = new Vector2(-3.0f, 0.05f); me.vel = Vector2.zero; me.facing = 1; me.SetState(FighterState.Idle);
             dm.hp = dm.maxHp; dm.displayHp = dm.maxHp; dm.shieldHp = 100f;
             dm.pos = new Vector2(2.4f, 0.05f); dm.vel = Vector2.zero; dm.facing = -1; dm.SetState(FighterState.Idle);
-            SmashFX.I?.SpawnUltActivation(me.pos, me.Arch.accentColor);
+            SmashFX.I?.SpawnUltActivation(me.pos, me.Arch.accentColor, me.fighterId);
             ProcAudio.Play(Sfx.AbilityReady, 0.8f);
             Sim.ShowBanner("УЛЬТА 100% · ЖМИ [R] ИЛИ [F]!", 1.3f);
+        }
+
+        /// <summary>Training Mode helper: select a specific Combo Trial by index (0..N-1) and reset attempt state.</summary>
+        public void TrainingSelectCombo(int idx)
+        {
+            if (!Sim.IsTraining || Sim.Fighters.Count == 0) return;
+            var me = Sim.Fighters[0];
+            var list = SmashComboDB.GetCombos(me.fighterId);
+            if (list.Length == 0) return;
+            idx = ((idx % list.Length) + list.Length) % list.Length;
+            me.comboState.StopDemo();
+            me.comboState.selectedTrialIdx = idx;
+            me.comboState.ResetChain();
+            me.comboState.ClearDialQueue();
+            me.comboState.trialFeedback = "";
+            me.comboState.trialFeedbackT = 0f;
+            me.comboState.celebrateT = 0f;
+            ProcAudio.Play(Sfx.Switch, 0.55f);
+        }
+
+        /// <summary>Training Mode helper: cycle Combo Trial forward/backward.</summary>
+        public void TrainingCycleCombo(int delta)
+        {
+            if (!Sim.IsTraining || Sim.Fighters.Count == 0) return;
+            var me = Sim.Fighters[0];
+            TrainingSelectCombo(me.comboState.selectedTrialIdx + delta);
+        }
+
+        /// <summary>Training Mode helper: start/stop Auto-Demo showing the exact rhythm of the selected MK combo [H].</summary>
+        public void TrainingToggleComboDemo()
+        {
+            if (!Sim.IsTraining || Sim.Fighters.Count < 2) return;
+            var me = Sim.Fighters[0];
+            var list = SmashComboDB.GetCombos(me.fighterId);
+            if (list.Length == 0) return;
+
+            if (me.comboState.demoActive)
+            {
+                me.comboState.StopDemo();
+                SmashComboSystem.SetTrialFeedback(me.comboState, "Демо остановлено — теперь твоя очередь!", false, false);
+                ProcAudio.Play(Sfx.Switch, 0.55f);
+                return;
+            }
+
+            TrainingResetForCombo();
+            me.comboState.demoActive = true;
+            me.comboState.demoStepIdx = 0;
+            me.comboState.demoJumpedForStep = false;
+            me.comboState.demoSentMoveForStep = false;
+            me.comboState.demoWaitT = 0.22f;
+            me.comboState.demoStepElapsedT = 0f;
+            me.comboState.demoFinishHoldT = 0f;
+            me.comboState.demoExpectedMatches = 0;
+            int idx = Mathf.Clamp(me.comboState.selectedTrialIdx, 0, list.Length - 1);
+            SmashComboSystem.SetTrialFeedback(me.comboState, $"▶ ДЕМО: смотрим ритм «{list[idx].name}»…", false, false);
+            Sim.ShowBanner("ДЕМО КОМБО", 0.9f);
+        }
+
+        /// <summary>Training Mode helper: place player & dummy at the ideal distance for the active Combo Trial and clear cooldowns.</summary>
+        public void TrainingResetForCombo()
+        {
+            if (!Sim.IsTraining || Sim.Fighters.Count < 2) return;
+            var me = Sim.Fighters[0];
+            var dm = Sim.Fighters[1];
+            float dist = 1.75f;
+            var list = SmashComboDB.GetCombos(me.fighterId);
+            if (list.Length > 0)
+            {
+                int idx = Mathf.Clamp(me.comboState.selectedTrialIdx, 0, list.Length - 1);
+                dist = Mathf.Clamp(list[idx].idealStartDist, 1.3f, 6.5f);
+            }
+            me.hp = me.maxHp; me.displayHp = me.maxHp; me.shieldHp = 100f;
+            me.burnT = 0f; me.chillT = 0f; me.freezeT = 0f; me.comboHits = 0; me.comboTimer = 0f;
+            for (int c = 0; c < 4; c++) me.specialCooldowns[c] = 0f;
+            me.pos = new Vector2(-dist * 0.5f, 0.05f); me.vel = Vector2.zero; me.facing = 1; me.grounded = true; me.standingPlatform = -1;
+            me.jumpsLeft = me.Arch.maxJumps;
+            me.SetState(FighterState.Idle);
+            me.comboState.StopDemo();
+            me.comboState.ResetChain();
+            me.comboState.ClearDialQueue();
+            me.comboState.celebrateT = 0f;
+
+            dm.hp = dm.maxHp; dm.displayHp = dm.maxHp; dm.shieldHp = 100f;
+            dm.burnT = 0f; dm.chillT = 0f; dm.freezeT = 0f; dm.hitstunT = 0f;
+            dm.pos = new Vector2(dist * 0.5f, 0.05f); dm.vel = Vector2.zero; dm.facing = -1; dm.grounded = true; dm.standingPlatform = -1;
+            dm.SetState(FighterState.Idle);
+
+            SmashFX.I?.SpawnJumpRing(me.pos, me.Arch.accentColor);
+            ProcAudio.Play(Sfx.Switch, 0.65f);
         }
 
         // ================================================================== Update Loop
@@ -242,6 +353,10 @@ namespace FPS.Smash
                 else if (kb.minusKey.wasPressedThisFrame) TrainingSwitchFighter(FighterId.Berserk);
                 else if (kb.tKey.wasPressedThisFrame) TrainingFillUltAndReset();
                 else if (kb.yKey.wasPressedThisFrame) TrainingCycleDummy();
+                else if (kb.gKey.wasPressedThisFrame) TrainingResetForCombo();
+                else if (kb.hKey.wasPressedThisFrame) TrainingToggleComboDemo();
+                else if (kb.leftBracketKey.wasPressedThisFrame) TrainingCycleCombo(-1);
+                else if (kb.rightBracketKey.wasPressedThisFrame) TrainingCycleCombo(1);
                 else if (kb.tabKey.wasPressedThisFrame) Hud?.ToggleTrainingGuide();
             }
 
@@ -251,6 +366,13 @@ namespace FPS.Smash
 
             // Read local player input and latch edge presses so high FPS (>120) NEVER drops a keypress!
             SmashInputFrame localInput = paused ? default : ReadLocalInput();
+            // Any human combat or movement input immediately cancels Training Auto-Demo and hands control back!
+            if (Sim.IsTraining && Sim.Fighters.Count > 0 && Sim.Fighters[0].comboState.demoActive
+                && (localInput.pressed != 0 || localInput.moveX != 0 || localInput.moveY != 0))
+            {
+                Sim.Fighters[0].comboState.StopDemo();
+                Sim.Fighters[0].comboState.ClearDialQueue();
+            }
             pendingLocalPressed |= localInput.pressed;
 
             if (Net.IsClient)
@@ -277,8 +399,9 @@ namespace FPS.Smash
                     SendClientInput(sendFrame);
                 }
 
-                // Client advances local clock, arena platforms & animation poses smoothly
+                // Client advances local clock, arena platforms, mirror projectiles & animation poses smoothly
                 Sim.AdvanceClientClock(dt);
+                TickClientMirrorVisuals(rawDt);
                 for (int i = 0; i < Sim.Fighters.Count; i++)
                 {
                     var f = Sim.Fighters[i];
@@ -378,19 +501,32 @@ namespace FPS.Smash
             inp.moveY = (sbyte)my;
 
             ushort held = 0;
-            if (kb.spaceKey.isPressed || kb.wKey.isPressed || kb.upArrowKey.isPressed) held |= SmashInputFrame.BtnJump;
+            bool spaceHeld = kb.spaceKey.isPressed;
+            bool wOrUpHeld = kb.wKey.isPressed || kb.upArrowKey.isPressed;
+            if (spaceHeld || wOrUpHeld) held |= SmashInputFrame.BtnJump;
             if (kb.jKey.isPressed || (mouse != null && mouse.leftButton.isPressed)) held |= SmashInputFrame.BtnLight;
             if (kb.kKey.isPressed || (mouse != null && mouse.rightButton.isPressed)) held |= SmashInputFrame.BtnHeavy;
             if (kb.lKey.isPressed || kb.qKey.isPressed) held |= SmashInputFrame.BtnSpecial;
             if (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed || kb.eKey.isPressed) held |= SmashInputFrame.BtnShield;
             if (kb.rKey.isPressed || kb.fKey.isPressed || kb.uKey.isPressed) held |= SmashInputFrame.BtnUlt;
 
+            bool anyAttackHeld = (held & (SmashInputFrame.BtnLight | SmashInputFrame.BtnHeavy | SmashInputFrame.BtnSpecial)) != 0;
+
             // Avoid accidental jump when pressing W + Light/Heavy/Special for Up-Attacks!
-            if ((held & (SmashInputFrame.BtnLight | SmashInputFrame.BtnHeavy | SmashInputFrame.BtnSpecial)) != 0 && !kb.spaceKey.isPressed)
+            if (anyAttackHeld && !spaceHeld)
                 held &= unchecked((ushort)~SmashInputFrame.BtnJump);
 
+            ushort pressed = (ushort)(held & ~prevHeld);
+
+            // CRITICAL FIX: Never generate a phantom BtnJump edge-press when releasing J/K/L while W is still held!
+            // Only emit BtnJump pressed on an actual Space or W/Up key-down frame.
+            bool rawJumpDown = kb.spaceKey.wasPressedThisFrame
+                || (!anyAttackHeld && (kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame));
+            if ((pressed & SmashInputFrame.BtnJump) != 0 && !rawJumpDown)
+                pressed &= unchecked((ushort)~SmashInputFrame.BtnJump);
+
             inp.buttons = held;
-            inp.pressed = (ushort)(held & ~prevHeld);
+            inp.pressed = pressed;
             prevHeld = held;
             return inp;
         }
@@ -399,26 +535,147 @@ namespace FPS.Smash
 
         void HandleSimFx(SmashFxEvent ev, Vector2 pos, int slot, Color color)
         {
-            PlayFxLocal(ev, pos, color);
+            PlayFxLocal(ev, pos, slot, color);
             if (Net.IsHost) BroadcastFx(ev, pos, slot, color);
         }
 
-        void PlayFxLocal(SmashFxEvent ev, Vector2 pos, Color color)
+        void HandleSimExtraFx(SmashExtraFx fx)
         {
+            PlayExtraFxLocal(fx, isRemoteClient: false);
+            if (Net.IsHost) BroadcastExtraFx(fx);
+        }
+
+        void HandleSimProjSpawn(SmashProjectile p)
+        {
+            if (!Net.IsHost || p == null) return;
+            var ms = new MemoryStream();
+            var w = new BinaryWriter(ms);
+            w.Write(OpProjSpawn);
+            w.Write(p.id);
+            w.Write((byte)p.ownerFighter);
+            w.Write(p.pos.x); w.Write(p.pos.y);
+            w.Write(p.vel.x); w.Write(p.vel.y);
+            w.Write(p.radius);
+            byte pFlags = 0;
+            if ((p.spec.flags & MoveFlags.LobGrenade) != 0) pFlags |= 1;
+            if (p.gravityLob) pFlags |= 2;
+            w.Write(pFlags);
+            NetGame.SendSmash(ms.ToArray(), true);
+        }
+
+        void HandleSimProjEnd(int id, Vector2 endPos, Color col, bool heavy, int ownerFighterId, int facing)
+        {
+            if (!Net.IsHost) return;
+            var ms = new MemoryStream();
+            var w = new BinaryWriter(ms);
+            w.Write(OpProjEnd);
+            w.Write(id);
+            w.Write(endPos.x); w.Write(endPos.y);
+            NetGame.SendSmash(ms.ToArray(), true);
+        }
+
+        void PlayExtraFxLocal(in SmashExtraFx fx, bool isRemoteClient)
+        {
+            switch (fx.kind)
+            {
+                case SmashExtraFxKind.Beam:
+                    SmashFX.I?.SpawnBeam(fx.p0, fx.p1, fx.color, fx.a, fx.b);
+                    if (isRemoteClient)
+                    {
+                        if (fx.i0 == 1) ProcAudio.Play(Sfx.ShotSniper, 0.72f, 0.1f);
+                        else if (fx.i0 == 2) ProcAudio.Play(Sfx.Warp, 0.75f, 0.1f);
+                    }
+                    break;
+                case SmashExtraFxKind.SkyPillar:
+                    SmashFX.I?.SpawnSkyPillar(fx.p0.x, fx.p0.y, fx.color, fx.a, fx.b);
+                    if (fx.i0 == (int)FighterId.Valkyrie) SmashFX.I?.SpawnHeavenSpear(fx.p0.x, 0f, fx.a * 0.65f, 0.52f);
+                    else if (fx.i0 == (int)FighterId.Frost) SmashFX.I?.SpawnIcePrison(new Vector2(fx.p0.x, 0f), 0.58f);
+                    if (isRemoteClient) ProcAudio.Play(Sfx.Explosion, 0.72f, 0.16f);
+                    break;
+                case SmashExtraFxKind.GrappleChain:
+                    SmashFX.I?.SpawnGrappleChain(fx.p0, fx.p1, fx.color, fx.b);
+                    if (isRemoteClient) ProcAudio.Play(Sfx.HookFire, 0.78f);
+                    break;
+                case SmashExtraFxKind.EarthSpikes:
+                    SmashFX.I?.SpawnEarthSpikes(fx.p0, fx.a, fx.i0);
+                    break;
+                case SmashExtraFxKind.LightningArcs:
+                    SmashFX.I?.SpawnLightningArcs(fx.p0, fx.i0);
+                    break;
+                case SmashExtraFxKind.IcePrison:
+                    SmashFX.I?.SpawnIcePrison(fx.p0, fx.b);
+                    break;
+                case SmashExtraFxKind.TimeGearBurst:
+                    SmashFX.I?.SpawnTimeGearBurst(fx.p0, fx.a, fx.b);
+                    break;
+                case SmashExtraFxKind.RageBurst:
+                    SmashFX.I?.SpawnRageBurst(fx.p0, fx.a, fx.b);
+                    break;
+                case SmashExtraFxKind.HealBurst:
+                    SmashFX.I?.SpawnHealBurst(fx.p0);
+                    break;
+                case SmashExtraFxKind.JumpRing:
+                    SmashFX.I?.SpawnJumpRing(fx.p0, fx.color);
+                    break;
+                case SmashExtraFxKind.HitBurstRaw:
+                    SmashFX.I?.SpawnHitBurst(fx.p0, fx.color, fx.a > 0.5f, false, fx.i0 >= 0 ? (FighterId?)fx.i0 : null, fx.i1 != 0 ? fx.i1 : 1);
+                    break;
+                case SmashExtraFxKind.TeleportTelegraph:
+                    SmashFX.I?.SpawnTeleportTelegraph(fx.p0, fx.p1, fx.a > 0.5f, fx.color, fx.b, (FighterId)Mathf.Max(0, fx.i0));
+                    if (isRemoteClient)
+                        ProcAudio.Play(fx.i0 == (int)FighterId.Chronos ? Sfx.ReassembleStart : Sfx.Trap, 0.58f, -0.12f);
+                    break;
+                case SmashExtraFxKind.PickupBurst:
+                    SmashFX.I?.SpawnPickupBurst(fx.p0, fx.color);
+                    break;
+                case SmashExtraFxKind.InkSlash:
+                    SmashFX.I?.SpawnInkSlash(fx.p0, fx.i1 != 0 ? fx.i1 : 1, fx.a > 0.5f, (FighterId)Mathf.Max(0, fx.i0));
+                    break;
+                case SmashExtraFxKind.GroundBlood:
+                    SmashFX.I?.SpawnGroundBloodPool(fx.p0, fx.a > 0.5f);
+                    break;
+                case SmashExtraFxKind.Dust:
+                    SmashFX.I?.SpawnDust(fx.p0, fx.i0, fx.a);
+                    break;
+                case SmashExtraFxKind.Banner:
+                    if (isRemoteClient && !string.IsNullOrEmpty(fx.text))
+                        Sim?.ShowBanner(fx.text, fx.b);
+                    break;
+            }
+        }
+
+        void ResolveFighterFromSlot(int slot, out FighterId? fid, out int facing)
+        {
+            fid = null;
+            facing = 1;
+            if (Sim != null && slot >= 0 && slot < Sim.Fighters.Count)
+            {
+                var f = Sim.Fighters[slot];
+                if (f != null)
+                {
+                    fid = f.fighterId;
+                    facing = f.facing >= 0 ? 1 : -1;
+                }
+            }
+        }
+
+        void PlayFxLocal(SmashFxEvent ev, Vector2 pos, int slot, Color color)
+        {
+            ResolveFighterFromSlot(slot, out var fid, out var facing);
             switch (ev)
             {
                 case SmashFxEvent.HitLight:
-                    SmashFX.I?.SpawnHitBurst(pos, color, false, false);
+                    SmashFX.I?.SpawnHitBurst(pos, color, false, false, fid, facing);
                     Cam?.AddShake(0.14f, 0.15f);
                     ProcAudio.Play(Sfx.KnifeHit, 0.65f, 0.14f);
                     break;
                 case SmashFxEvent.HitHeavy:
-                    SmashFX.I?.SpawnHitBurst(pos, color, true, false);
+                    SmashFX.I?.SpawnHitBurst(pos, color, true, false, fid, facing);
                     Cam?.AddShake(0.42f, 0.65f);
                     ProcAudio.Play(Sfx.Hammer, 0.85f, 0.08f);
                     break;
                 case SmashFxEvent.Block:
-                    SmashFX.I?.SpawnHitBurst(pos, color, false, true);
+                    SmashFX.I?.SpawnHitBurst(pos, color, false, true, fid, facing);
                     Cam?.AddShake(0.10f);
                     ProcAudio.Play(Sfx.Parry, 0.65f, 0.12f);
                     break;
@@ -450,22 +707,22 @@ namespace FPS.Smash
                     ProcAudio.Play(Sfx.Explosion, 0.68f, 0.12f);
                     break;
                 case SmashFxEvent.CounterTrigger:
-                    SmashFX.I?.SpawnUltActivation(pos, color);
+                    SmashFX.I?.SpawnUltActivation(pos, color, fid);
                     Cam?.AddShake(0.50f, 0.9f);
                     ProcAudio.Play(Sfx.KnifeClang, 0.95f, 0.06f);
                     break;
                 case SmashFxEvent.UltActivate:
-                    SmashFX.I?.SpawnUltActivation(pos, color);
+                    SmashFX.I?.SpawnUltActivation(pos, color, fid);
                     Cam?.AddShake(0.55f, 1.0f);
                     ProcAudio.Play(Sfx.AbilityReady, 0.95f);
                     break;
                 case SmashFxEvent.KO:
-                    SmashFX.I?.SpawnKOExplosion(pos, color);
+                    SmashFX.I?.SpawnKOExplosion(pos, color, fid);
                     Cam?.AddShake(0.75f, 1.3f);
                     ProcAudio.Play(Sfx.Explosion, 0.95f, 0.06f);
                     break;
                 case SmashFxEvent.ShieldBreak:
-                    SmashFX.I?.SpawnHitBurst(pos, Color.red, true, false);
+                    SmashFX.I?.SpawnHitBurst(pos, Color.red, true, false, fid, facing);
                     Cam?.AddShake(0.45f, 0.7f);
                     ProcAudio.Play(Sfx.GlassBreak, 0.88f);
                     break;
@@ -482,6 +739,15 @@ namespace FPS.Smash
             {
                 var f = Sim.Fighters[attackerSlot];
                 Hud?.ShowCombo(f.displayName, count, f.slotColor);
+                if (Net.IsHost)
+                {
+                    var ms = new MemoryStream();
+                    var w = new BinaryWriter(ms);
+                    w.Write(OpCombo);
+                    w.Write((byte)attackerSlot);
+                    w.Write((byte)Mathf.Clamp(count, 0, 255));
+                    NetGame.SendSmash(ms.ToArray(), true);
+                }
             }
         }
 
@@ -633,9 +899,23 @@ namespace FPS.Smash
                 w.Write((ushort)Mathf.Clamp(Mathf.RoundToInt(f.damageDealt), 0, 65000));
                 w.Write((byte)Mathf.Clamp(f.maxCombo, 0, 255));
                 w.Write((byte)Mathf.Clamp(Mathf.RoundToInt(f.invulnT * 20f), 0, 255));
-                w.Write((byte)(f.parryWindowT > 0.01f ? 1 : 0));
+                byte sFlags = 0;
+                if (f.grounded) sFlags |= 1 << 0;
+                if (f.parryWindowT > 0.01f) sFlags |= 1 << 1;
+                if (f.hitstopT > 0.001f) sFlags |= 1 << 2;
+                if (f.burnT > 0.05f) sFlags |= 1 << 3;
+                if (f.chillT > 0.05f) sFlags |= 1 << 4;
+                if (f.freezeT > 0.05f) sFlags |= 1 << 5;
+                if (f.powerBuffT > 0.05f) sFlags |= 1 << 6;
+                if (f.speedBuffT > 0.05f) sFlags |= 1 << 7;
+                w.Write(sFlags);
+                w.Write((byte)Mathf.Clamp(Mathf.RoundToInt(f.hitstunT * 50f), 0, 255));
+                byte suCs = f.activeMove != MoveId.None
+                    ? (byte)Mathf.Clamp(Mathf.RoundToInt(f.activeMoveSpec.startup * 200f), 1, 255)
+                    : (byte)0;
+                w.Write(suCs);
             }
-            // Active projectiles & gravity runes so clients see all attacks!
+            // Active projectiles (with velocity & visual flags), gravity runes, pickups & live chains!
             w.Write((byte)Mathf.Min(32, Sim.Projectiles.Count));
             for (int i = 0; i < Sim.Projectiles.Count && i < 32; i++)
             {
@@ -643,7 +923,12 @@ namespace FPS.Smash
                 w.Write(p.id);
                 w.Write((byte)p.ownerFighter);
                 w.Write(p.pos.x); w.Write(p.pos.y);
+                w.Write(p.vel.x); w.Write(p.vel.y);
                 w.Write(p.radius);
+                byte pFlags = 0;
+                if ((p.spec.flags & MoveFlags.LobGrenade) != 0) pFlags |= 1;
+                if (p.gravityLob) pFlags |= 2;
+                w.Write(pFlags);
             }
             w.Write((byte)Mathf.Min(16, Sim.Runes.Count));
             for (int i = 0; i < Sim.Runes.Count && i < 16; i++)
@@ -661,6 +946,21 @@ namespace FPS.Smash
                 w.Write((byte)pk.kind);
                 w.Write(pk.pos.x); w.Write(pk.pos.y);
             }
+            int hookCount = Mathf.Min(8, Sim.ActiveHookCount);
+            int validHooks = 0;
+            for (int i = 0; i < hookCount; i++)
+                if (Sim.TryGetHookSnap(i, out _)) validHooks++;
+            w.Write((byte)validHooks);
+            for (int i = 0; i < hookCount; i++)
+            {
+                if (!Sim.TryGetHookSnap(i, out var hs)) continue;
+                w.Write(hs.handle);
+                w.Write(hs.start.x); w.Write(hs.start.y);
+                w.Write(hs.tip.x); w.Write(hs.tip.y);
+                w.Write(hs.whip);
+                w.Write(hs.phase);
+                w.Write(hs.hookScale);
+            }
             NetGame.SendSmash(ms.ToArray(), false);
         }
 
@@ -674,6 +974,23 @@ namespace FPS.Smash
             w.Write(pos.x); w.Write(pos.y);
             w.Write((sbyte)slot);
             w.Write(color.r); w.Write(color.g); w.Write(color.b);
+            NetGame.SendSmash(ms.ToArray(), true);
+        }
+
+        void BroadcastExtraFx(in SmashExtraFx fx)
+        {
+            if (!Net.IsHost) return;
+            var ms = new MemoryStream();
+            var w = new BinaryWriter(ms);
+            w.Write(OpFxEx);
+            w.Write((byte)fx.kind);
+            w.Write(fx.p0.x); w.Write(fx.p0.y);
+            w.Write(fx.p1.x); w.Write(fx.p1.y);
+            w.Write(fx.color.r); w.Write(fx.color.g); w.Write(fx.color.b);
+            w.Write(fx.a); w.Write(fx.b);
+            w.Write((short)fx.i0); w.Write((short)fx.i1);
+            if (fx.kind == SmashExtraFxKind.Banner)
+                w.Write(fx.text ?? "");
             NetGame.SendSmash(ms.ToArray(), true);
         }
 
@@ -794,7 +1111,9 @@ namespace FPS.Smash
                         float dmg = r.ReadUInt16();
                         int maxC = r.ReadByte();
                         float invuln = r.ReadByte() / 20f;
-                        bool parryOn = r.ReadByte() != 0;
+                        byte sFlags = r.ReadByte();
+                        float hitstun = r.ReadByte() / 50f;
+                        byte suCs = r.ReadByte();
 
                         if (slot >= 0 && slot < Sim.Fighters.Count)
                         {
@@ -805,7 +1124,17 @@ namespace FPS.Smash
                             f.facing = fac;
                             f.state = st;
                             f.activeMove = mv;
-                            f.activeMoveSpec = mv != MoveId.None ? f.Arch.GetMove(mv) : default;
+                            if (mv != MoveId.None)
+                            {
+                                var spec = f.Arch.GetMove(mv);
+                                SmashComboSystem.ApplyCombatPacing(ref spec);
+                                if (suCs > 0) spec.startup = suCs / 200f;
+                                f.activeMoveSpec = spec;
+                            }
+                            else
+                            {
+                                f.activeMoveSpec = default;
+                            }
                             f.stateT = stT;
                             f.hp = hp;
                             f.stocks = stocks;
@@ -815,15 +1144,25 @@ namespace FPS.Smash
                             f.damageDealt = dmg;
                             f.maxCombo = maxC;
                             f.invulnT = invuln;
-                            f.parryWindowT = parryOn ? 0.1f : 0f;
+                            f.grounded = (sFlags & (1 << 0)) != 0;
+                            f.parryWindowT = (sFlags & (1 << 1)) != 0 ? 0.1f : 0f;
+                            f.hitstopT = (sFlags & (1 << 2)) != 0 ? 0.05f : 0f;
+                            f.burnT = (sFlags & (1 << 3)) != 0 ? 1.0f : 0f;
+                            f.chillT = (sFlags & (1 << 4)) != 0 ? 1.0f : 0f;
+                            f.freezeT = (sFlags & (1 << 5)) != 0 ? 1.0f : 0f;
+                            f.powerBuffT = (sFlags & (1 << 6)) != 0 ? 1.0f : 0f;
+                            f.speedBuffT = (sFlags & (1 << 7)) != 0 ? 1.0f : 0f;
+                            f.hitstunT = hitstun;
                         }
                     }
 
-                    // Sync mirror projectile, gravity rune & collectible pickup visuals
+                    // Sync mirror projectile, gravity rune, collectible pickup & live spectral chain visuals
                     SyncClientProjectiles(r);
                     SyncClientRunes(r);
                     if (r.BaseStream.Position < r.BaseStream.Length)
                         SyncClientPickups(r);
+                    if (r.BaseStream.Position < r.BaseStream.Length)
+                        SyncClientHooks(r);
 
                     if (ended && !wasEnded)
                         Sim.ShowBanner(winner >= 0 && winner < Sim.Fighters.Count ? "ПОБЕДА: " + Sim.Fighters[winner].displayName : "МАТЧ ОКОНЧЕН", 5f);
@@ -833,9 +1172,63 @@ namespace FPS.Smash
                 {
                     var ev = (SmashFxEvent)r.ReadByte();
                     Vector2 pos = new Vector2(r.ReadSingle(), r.ReadSingle());
-                    r.ReadSByte();
+                    int slot = r.ReadSByte();
                     Color col = new Color(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), 1f);
-                    PlayFxLocal(ev, pos, col);
+                    PlayFxLocal(ev, pos, slot, col);
+                    break;
+                }
+                case OpFxEx:
+                {
+                    var fx = new SmashExtraFx
+                    {
+                        kind = (SmashExtraFxKind)r.ReadByte(),
+                        p0 = new Vector2(r.ReadSingle(), r.ReadSingle()),
+                        p1 = new Vector2(r.ReadSingle(), r.ReadSingle()),
+                        color = new Color(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), 1f),
+                        a = r.ReadSingle(),
+                        b = r.ReadSingle(),
+                        i0 = r.ReadInt16(),
+                        i1 = r.ReadInt16(),
+                    };
+                    if (fx.kind == SmashExtraFxKind.Banner && r.BaseStream.Position < r.BaseStream.Length)
+                        fx.text = r.ReadString();
+                    PlayExtraFxLocal(fx, isRemoteClient: true);
+                    break;
+                }
+                case OpProjSpawn:
+                {
+                    int id = r.ReadInt32();
+                    var fid = (FighterId)r.ReadByte();
+                    Vector2 p = new Vector2(r.ReadSingle(), r.ReadSingle());
+                    Vector2 v = new Vector2(r.ReadSingle(), r.ReadSingle());
+                    float rad = r.ReadSingle();
+                    byte pFlags = r.ReadByte();
+                    SpawnOrUpdateClientProj(id, fid, p, v, rad, pFlags, fromReliableSpawn: true);
+                    ProcAudio.Play(Sfx.Throw, 0.48f, 0.1f);
+                    break;
+                }
+                case OpProjEnd:
+                {
+                    int id = r.ReadInt32();
+                    Vector2 endPos = new Vector2(r.ReadSingle(), r.ReadSingle());
+                    if (clientProjMirrors.TryGetValue(id, out var m))
+                    {
+                        m.netTargetPos = endPos;
+                        m.ended = true;
+                        // Keep ultra-fast point-blank shots visible for at least 55ms so client always sees the bolt zip!
+                        m.endGraceT = Mathf.Max(0f, 0.055f - m.age);
+                    }
+                    break;
+                }
+                case OpCombo:
+                {
+                    int slot = r.ReadByte();
+                    int cnt = r.ReadByte();
+                    if (slot >= 0 && slot < Sim.Fighters.Count)
+                    {
+                        var f = Sim.Fighters[slot];
+                        Hud?.ShowCombo(f.displayName, cnt, f.slotColor);
+                    }
                     break;
                 }
                 case OpRestart:
@@ -848,12 +1241,94 @@ namespace FPS.Smash
 
         void ClearClientMirrorFX()
         {
-            foreach (var kv in clientProjVisuals) if (kv.Value) Destroy(kv.Value);
+            foreach (var kv in clientProjMirrors) if (kv.Value.go) Destroy(kv.Value.go);
+            foreach (var kv in clientHookHandles) SmashFX.I?.DestroyLiveSpectralChain(kv.Value);
             foreach (var kv in clientRuneVisuals) if (kv.Value) Destroy(kv.Value);
             foreach (var kv in clientPickupVisuals) if (kv.Value) Destroy(kv.Value);
-            clientProjVisuals.Clear();
+            clientProjMirrors.Clear();
+            clientHookHandles.Clear();
             clientRuneVisuals.Clear();
             clientPickupVisuals.Clear();
+        }
+
+        void SpawnOrUpdateClientProj(int id, FighterId fid, Vector2 p, Vector2 v, float rad, byte pFlags, bool fromReliableSpawn)
+        {
+            bool isLobGrenade = (pFlags & 1) != 0;
+            bool gravityLob = (pFlags & 2) != 0;
+            if (!clientProjMirrors.TryGetValue(id, out var m) || !m.go)
+            {
+                var arch = SmashRoster.Get(fid);
+                MoveFlags mf = isLobGrenade ? MoveFlags.LobGrenade : MoveFlags.None;
+                var go = SmashFX.I?.CreateProjectileVisual(fid, arch.accentColor, rad, mf);
+                if (!go) return;
+                go.transform.SetParent(transform, false);
+                go.transform.position = new Vector3(p.x, p.y, 0f);
+                SmashFX.OrientProjectileVisual(go.transform, fid, v, 0f);
+                clientProjMirrors[id] = new ClientProjMirror
+                {
+                    id = id,
+                    ownerFighter = fid,
+                    go = go,
+                    pos = p,
+                    netTargetPos = p,
+                    vel = v,
+                    gravityLob = gravityLob,
+                    age = 0f,
+                    ended = false,
+                    endGraceT = 0f,
+                };
+            }
+            else
+            {
+                m.netTargetPos = p;
+                if ((m.pos - p).sqrMagnitude > 16f || fromReliableSpawn) m.pos = p;
+                m.vel = v;
+                m.gravityLob = gravityLob;
+            }
+        }
+
+        void TickClientMirrorVisuals(float dt)
+        {
+            if (clientProjMirrors.Count > 0)
+            {
+                List<int> removeIds = null;
+                foreach (var kv in clientProjMirrors)
+                {
+                    var m = kv.Value;
+                    if (!m.go)
+                    {
+                        (removeIds ??= new List<int>()).Add(kv.Key);
+                        continue;
+                    }
+                    m.age += dt;
+                    if (m.ended)
+                    {
+                        m.endGraceT -= dt;
+                        m.pos = Vector2.Lerp(m.pos, m.netTargetPos, 1f - Mathf.Exp(-38f * dt));
+                        m.go.transform.position = new Vector3(m.pos.x, m.pos.y, 0f);
+                        SmashFX.OrientProjectileVisual(m.go.transform, m.ownerFighter, m.vel, dt);
+                        if (m.endGraceT <= 0f)
+                        {
+                            Destroy(m.go);
+                            (removeIds ??= new List<int>()).Add(kv.Key);
+                        }
+                        continue;
+                    }
+                    if (m.gravityLob) m.vel.y -= 28f * dt;
+                    m.pos += m.vel * dt;
+                    m.pos = Vector2.Lerp(m.pos, m.netTargetPos, 1f - Mathf.Exp(-14f * dt));
+                    m.go.transform.position = new Vector3(m.pos.x, m.pos.y, 0f);
+                    SmashFX.OrientProjectileVisual(m.go.transform, m.ownerFighter, m.vel, dt);
+                }
+                if (removeIds != null)
+                    for (int i = 0; i < removeIds.Count; i++)
+                        clientProjMirrors.Remove(removeIds[i]);
+            }
+
+            foreach (var kv in clientRuneVisuals)
+                if (kv.Value) kv.Value.transform.Rotate(0f, 140f * dt, 0f);
+            foreach (var kv in clientPickupVisuals)
+                if (kv.Value) kv.Value.transform.Rotate(0f, 115f * dt, 0f);
         }
 
         void SyncClientProjectiles(BinaryReader r)
@@ -865,23 +1340,64 @@ namespace FPS.Smash
                 int id = r.ReadInt32();
                 var fid = (FighterId)r.ReadByte();
                 Vector2 p = new Vector2(r.ReadSingle(), r.ReadSingle());
+                Vector2 v = new Vector2(r.ReadSingle(), r.ReadSingle());
                 float rad = r.ReadSingle();
+                byte pFlags = r.ReadByte();
                 alive.Add(id);
-                if (!clientProjVisuals.TryGetValue(id, out var go) || !go)
+                SpawnOrUpdateClientProj(id, fid, p, v, rad, pFlags, fromReliableSpawn: false);
+            }
+            List<int> gone = null;
+            foreach (var kv in clientProjMirrors)
+            {
+                var m = kv.Value;
+                // Do NOT let an older out-of-order unreliable snapshot destroy a freshly spawned reliable projectile!
+                if (!alive.Contains(kv.Key) && (m.ended ? m.endGraceT <= 0f : m.age > 0.14f))
+                    (gone ??= new List<int>()).Add(kv.Key);
+            }
+            if (gone != null)
+            {
+                for (int i = 0; i < gone.Count; i++)
                 {
-                    var arch = SmashRoster.Get(fid);
-                    go = SmashFX.I?.CreateProjectileVisual(fid, arch.accentColor, rad);
-                    if (go) { go.transform.SetParent(transform, false); clientProjVisuals[id] = go; }
-                }
-                if (go)
-                {
-                    go.transform.position = new Vector3(p.x, p.y, 0f);
-                    go.transform.Rotate(0f, 0f, 360f * Time.deltaTime);
+                    int id = gone[i];
+                    if (clientProjMirrors[id].go) Destroy(clientProjMirrors[id].go);
+                    clientProjMirrors.Remove(id);
                 }
             }
-            var gone = new List<int>();
-            foreach (var kv in clientProjVisuals) if (!alive.Contains(kv.Key)) gone.Add(kv.Key);
-            foreach (int id in gone) { if (clientProjVisuals[id]) Destroy(clientProjVisuals[id]); clientProjVisuals.Remove(id); }
+        }
+
+        void SyncClientHooks(BinaryReader r)
+        {
+            int n = r.ReadByte();
+            var alive = new HashSet<int>();
+            for (int i = 0; i < n; i++)
+            {
+                int hostHandle = r.ReadInt32();
+                Vector2 start = new Vector2(r.ReadSingle(), r.ReadSingle());
+                Vector2 tip = new Vector2(r.ReadSingle(), r.ReadSingle());
+                float whip = r.ReadSingle();
+                float phase = r.ReadSingle();
+                float hScale = r.ReadSingle();
+                alive.Add(hostHandle);
+                if (!clientHookHandles.TryGetValue(hostHandle, out int localHandle) || localHandle < 0)
+                {
+                    var arch = SmashRoster.Get(FighterId.Phantom);
+                    localHandle = SmashFX.I ? SmashFX.I.SpawnLiveSpectralChain(start, tip, arch.accentColor) : -1;
+                    clientHookHandles[hostHandle] = localHandle;
+                    ProcAudio.Play(Sfx.HookFire, 0.70f);
+                }
+                SmashFX.I?.UpdateLiveSpectralChain(localHandle, start, tip, whip, phase, hScale);
+            }
+            List<int> gone = null;
+            foreach (var kv in clientHookHandles)
+                if (!alive.Contains(kv.Key)) (gone ??= new List<int>()).Add(kv.Key);
+            if (gone != null)
+            {
+                for (int i = 0; i < gone.Count; i++)
+                {
+                    SmashFX.I?.DestroyLiveSpectralChain(clientHookHandles[gone[i]]);
+                    clientHookHandles.Remove(gone[i]);
+                }
+            }
         }
 
         void SyncClientRunes(BinaryReader r)
@@ -900,11 +1416,7 @@ namespace FPS.Smash
                     go = SmashFX.I?.CreateRuneVisual(arch.accentColor, rad);
                     if (go) { go.transform.SetParent(transform, false); clientRuneVisuals[id] = go; }
                 }
-                if (go)
-                {
-                    go.transform.position = new Vector3(p.x, p.y, 0f);
-                    go.transform.Rotate(0f, 140f * Time.deltaTime, 0f);
-                }
+                if (go) go.transform.position = new Vector3(p.x, p.y, 0f);
             }
             var gone = new List<int>();
             foreach (var kv in clientRuneVisuals) if (!alive.Contains(kv.Key)) gone.Add(kv.Key);
@@ -926,11 +1438,7 @@ namespace FPS.Smash
                     go = SmashFX.I?.CreatePickupVisual(kind);
                     if (go) { go.transform.SetParent(transform, false); clientPickupVisuals[id] = go; }
                 }
-                if (go)
-                {
-                    go.transform.position = new Vector3(p.x, p.y, 0f);
-                    go.transform.Rotate(0f, 115f * Time.deltaTime, 0f);
-                }
+                if (go) go.transform.position = new Vector3(p.x, p.y, 0f);
             }
             var gone = new List<int>();
             foreach (var kv in clientPickupVisuals) if (!alive.Contains(kv.Key)) gone.Add(kv.Key);

@@ -38,6 +38,7 @@ namespace FPS.Smash
         public float moveHitSeqT;
         public int hitsLandedThisMove;
         public bool moveSpawnedExtra; // projectile / rune / teleport / shockwave fired
+        public bool moveTelegraphed;  // windup telegraph FX fired (e.g. Phantom BackstabBlink)
         public bool moveHitConfirmed;
         public readonly HashSet<int> hitVictims = new HashSet<int>();
 
@@ -82,6 +83,7 @@ namespace FPS.Smash
         public int kills;
         public int deaths;
         public float damageDealt;
+        public readonly FighterComboState comboState = new FighterComboState();
 
         // Input & Input Buffer
         public SmashInputFrame input;
@@ -89,6 +91,7 @@ namespace FPS.Smash
         public sbyte bufDirX, bufDirY;
         public float downTapTimer;
         public bool prevDownHeld;
+        public bool doubleTapDrop;
         // Pure double-tap side dodge tracking (ignores taps when any attack/shield button is held)
         public sbyte prevMoveX;
         public sbyte lastSideTapDir;
@@ -150,6 +153,7 @@ namespace FPS.Smash
             stateT = 0f;
             animSeed = slotIdx * 1.73f;
             powerBuffT = 0f; speedBuffT = 0f; burnT = 0f; chillT = 0f; freezeT = 0f; burnAttacker = -1;
+            comboState.ResetAll();
             for (int r = 0; r < rewindPos.Length; r++) { rewindPos[r] = spawnPos; rewindHp[r] = maxHp; }
             rewindHead = 0; rewindSampleT = 0f;
 
@@ -180,6 +184,7 @@ namespace FPS.Smash
         {
             var spec = Arch.GetMove(mid);
             if (spec.id == MoveId.None) return;
+            SmashComboSystem.ApplyCombatPacing(ref spec);
             state = FighterState.Attack;
             stateT = 0f;
             activeMove = mid;
@@ -187,14 +192,16 @@ namespace FPS.Smash
             moveHitSeqT = 0f;
             hitsLandedThisMove = 0;
             moveSpawnedExtra = false;
+            moveTelegraphed = false;
             moveHitConfirmed = false;
             hitVictims.Clear();
+            comboState.OnMoveStarted(mid);
 
             if (mid == MoveId.Ultimate)
             {
                 ultCharge = 0f;
                 invulnT = Mathf.Max(invulnT, spec.startup + spec.active);
-                SmashFX.I?.SpawnUltActivation(pos, Arch.accentColor);
+                SmashFX.I?.SpawnUltActivation(pos, Arch.accentColor, fighterId);
                 ProcAudio.Play(Sfx.AbilityReady, 0.85f);
             }
             else if (mid == MoveId.SpecNeutral) specialCooldowns[0] = spec.cooldown;
@@ -218,8 +225,13 @@ namespace FPS.Smash
 
             rig.transform.position = new Vector3(pos.x, pos.y, 0f);
 
-            // Blink during respawn invulnerability
-            bool hideBlink = invulnT > 0.01f && state != FighterState.Attack && (Mathf.FloorToInt(simTime * 18f) % 2 == 0);
+            // Blink during respawn invulnerability (keep Getup & Dodge smooth with sprite shimmer!)
+            bool hideBlink = invulnT > 0.01f
+                             && state != FighterState.Attack
+                             && state != FighterState.Getup
+                             && state != FighterState.Dodge
+                             && state != FighterState.AirDodge
+                             && (Mathf.FloorToInt(simTime * 18f) % 2 == 0);
             rig.modelRoot.gameObject.SetActive(!Eliminated && !hideBlink);
 
             // Evaluate target skeletal pose
@@ -249,13 +261,15 @@ namespace FPS.Smash
             bool superArmor = state == FighterState.Attack && (activeMoveSpec.flags & MoveFlags.SuperArmor) != 0;
             bool ultReady = Alive && ultCharge >= 99.5f;
 
-            rig.ApplySkinnedAnimation(state, activeMoveSpec, stateT, dt, vel, hitstopT > 0.001f);
+            rig.ApplySkinnedAnimation(state, activeMoveSpec, stateT, dt, vel, hitstopT > 0.001f, grounded, hitstunT);
             rig.ApplyPose(blendedPose, facing, dt, vel, shieldOn, shieldHp / 100f, parryOn, superArmor, ultReady, shadowY, simTime, state == FighterState.Attack);
 
-            // Speed afterimages during dashes, dodges, rush specials, and SpeedBoost pickup!
+            // Speed afterimages during dashes, dodges, rush specials, Phantom blink windup, and SpeedBoost pickup!
             bool fastTrail = state == FighterState.Dodge || state == FighterState.AirDodge
                              || (speedBuffT > 0.05f && Mathf.Abs(vel.x) > 7f)
-                             || (state == FighterState.Attack && ((activeMoveSpec.flags & (MoveFlags.DashThrough | MoveFlags.Ultimate)) != 0 || Mathf.Abs(vel.x) > 15f));
+                             || (state == FighterState.Attack && ((activeMoveSpec.flags & (MoveFlags.DashThrough | MoveFlags.Ultimate)) != 0
+                                 || ((activeMoveSpec.flags & (MoveFlags.BackstabBlink | MoveFlags.TimeBlink | MoveFlags.TimeRewind)) != 0 && stateT < activeMoveSpec.startup)
+                                 || Mathf.Abs(vel.x) > 15f));
             if (fastTrail && Alive)
             {
                 afterimageT -= dt;

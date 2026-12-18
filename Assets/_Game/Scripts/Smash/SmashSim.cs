@@ -22,6 +22,50 @@ namespace FPS.Smash
         Pickup = 13,
     }
 
+    public enum SmashExtraFxKind : byte
+    {
+        Beam = 0,              // p0=start, p1=end, a=thickness, b=life, i0=sfx (0=none,1=ShotSniper,2=Warp)
+        SkyPillar = 1,         // p0=(x,height), a=width, b=life, i0=(int)fighterId
+        GrappleChain = 2,      // p0=start, p1=anchor, b=life
+        EarthSpikes = 3,       // p0=pos, a=radius, i0=count
+        LightningArcs = 4,     // p0=pos, i0=count
+        IcePrison = 5,         // p0=pos, b=duration
+        TimeGearBurst = 6,     // p0=pos, a=radius, b=life
+        RageBurst = 7,         // p0=pos, a=radius, b=life
+        HealBurst = 8,         // p0=pos
+        JumpRing = 9,          // p0=pos
+        HitBurstRaw = 10,      // p0=pos, a=heavy(1/0), i0=(int)fighterId (-1 none), i1=facing
+        TeleportTelegraph = 11,// p0=origin, p1=targetHint, a=hasTarget(1/0), b=duration, i0=(int)fighterId
+        PickupBurst = 12,      // p0=pos
+        InkSlash = 13,         // p0=pos, a=heavy(1/0), i0=(int)fighterId, i1=facing
+        GroundBlood = 14,      // p0=pos, a=heavy(1/0)
+        Dust = 15,             // p0=pos, a=spread, i0=count
+        Banner = 16,           // text, b=duration
+    }
+
+    public struct SmashExtraFx
+    {
+        public SmashExtraFxKind kind;
+        public Vector2 p0;
+        public Vector2 p1;
+        public Color color;
+        public float a;
+        public float b;
+        public int i0;
+        public int i1;
+        public string text;
+    }
+
+    public struct SmashHookSnap
+    {
+        public int handle;
+        public Vector2 start;
+        public Vector2 tip;
+        public float whip;
+        public float phase;
+        public float hookScale;
+    }
+
     /// <summary>
     /// Deterministic 60 Hz platform-fighter combat & physics simulation for 2 to 6 fighters.
     /// Handles 2D movement, one-way pass-through platforms, moving platforms, input buffering,
@@ -77,8 +121,148 @@ namespace FPS.Smash
         float dummyJumpTimer;
 
         public event Action<SmashFxEvent, Vector2, int, Color> OnFxEvent;
+        public event Action<SmashExtraFx> OnExtraFx;
+        public event Action<SmashProjectile> OnProjectileSpawned;
+        public event Action<int, Vector2, Color, bool, int, int> OnProjectileEnded;
         public event Action<int, int, int> OnComboChanged; // attackerSlot, comboCount, victimSlot
+        public event Action<int, ComboDef> OnComboFinisher; // attackerSlot, completed signature combo
         public event Action<int, int> OnKO;                // killerSlot, victimSlot
+
+        public void NotifyComboFinisher(int attackerSlot, ComboDef combo) => OnComboFinisher?.Invoke(attackerSlot, combo);
+
+        public int ActiveHookCount => activeHooks.Count;
+
+        public bool TryGetHookSnap(int index, out SmashHookSnap snap)
+        {
+            snap = default;
+            if (index < 0 || index >= activeHooks.Count) return false;
+            var hk = activeHooks[index];
+            var owner = (hk.ownerSlot >= 0 && hk.ownerSlot < Fighters.Count) ? Fighters[hk.ownerSlot] : null;
+            if (owner == null || !owner.Alive) return false;
+            Vector2 hand = owner.pos + new Vector2(hk.facing * 0.72f, 1.05f);
+            float whip = hk.phase == 0
+                ? Mathf.Sin(Mathf.Clamp01(hk.phaseT / Mathf.Max(0.01f, hk.extendDur)) * Mathf.PI) * 0.36f
+                : (hk.phase == 1 ? Mathf.Sin(hk.phaseT * 60f) * 0.05f : 0.03f);
+            float hScale = hk.phase == 1 ? 1.12f : 1.0f;
+            snap = new SmashHookSnap
+            {
+                handle = hk.chainHandle,
+                start = hand,
+                tip = hk.currentTip,
+                whip = whip,
+                phase = hk.totalT * 24f,
+                hookScale = hScale,
+            };
+            return true;
+        }
+
+        public void EmitExtraFx(in SmashExtraFx fx)
+        {
+            if (OnExtraFx != null)
+            {
+                OnExtraFx.Invoke(fx);
+                return;
+            }
+            ExecuteExtraFxFallback(fx);
+        }
+
+        static void ExecuteExtraFxFallback(in SmashExtraFx fx)
+        {
+            if (!SmashFX.I) return;
+            switch (fx.kind)
+            {
+                case SmashExtraFxKind.Beam:
+                    SmashFX.I.SpawnBeam(fx.p0, fx.p1, fx.color, fx.a, fx.b);
+                    break;
+                case SmashExtraFxKind.SkyPillar:
+                    SmashFX.I.SpawnSkyPillar(fx.p0.x, fx.p0.y, fx.color, fx.a, fx.b);
+                    if (fx.i0 == (int)FighterId.Valkyrie) SmashFX.I.SpawnHeavenSpear(fx.p0.x, 0f, fx.a * 0.65f, 0.52f);
+                    else if (fx.i0 == (int)FighterId.Frost) SmashFX.I.SpawnIcePrison(new Vector2(fx.p0.x, 0f), 0.58f);
+                    break;
+                case SmashExtraFxKind.GrappleChain:
+                    SmashFX.I.SpawnGrappleChain(fx.p0, fx.p1, fx.color, fx.b);
+                    break;
+                case SmashExtraFxKind.EarthSpikes:
+                    SmashFX.I.SpawnEarthSpikes(fx.p0, fx.a, fx.i0);
+                    break;
+                case SmashExtraFxKind.LightningArcs:
+                    SmashFX.I.SpawnLightningArcs(fx.p0, fx.i0);
+                    break;
+                case SmashExtraFxKind.IcePrison:
+                    SmashFX.I.SpawnIcePrison(fx.p0, fx.b);
+                    break;
+                case SmashExtraFxKind.TimeGearBurst:
+                    SmashFX.I.SpawnTimeGearBurst(fx.p0, fx.a, fx.b);
+                    break;
+                case SmashExtraFxKind.RageBurst:
+                    SmashFX.I.SpawnRageBurst(fx.p0, fx.a, fx.b);
+                    break;
+                case SmashExtraFxKind.HealBurst:
+                    SmashFX.I.SpawnHealBurst(fx.p0);
+                    break;
+                case SmashExtraFxKind.JumpRing:
+                    SmashFX.I.SpawnJumpRing(fx.p0, fx.color);
+                    break;
+                case SmashExtraFxKind.HitBurstRaw:
+                    SmashFX.I.SpawnHitBurst(fx.p0, fx.color, fx.a > 0.5f, false, fx.i0 >= 0 ? (FighterId?)fx.i0 : null, fx.i1 != 0 ? fx.i1 : 1);
+                    break;
+                case SmashExtraFxKind.TeleportTelegraph:
+                    SmashFX.I.SpawnTeleportTelegraph(fx.p0, fx.p1, fx.a > 0.5f, fx.color, fx.b, (FighterId)Mathf.Max(0, fx.i0));
+                    break;
+                case SmashExtraFxKind.PickupBurst:
+                    SmashFX.I.SpawnPickupBurst(fx.p0, fx.color);
+                    break;
+                case SmashExtraFxKind.InkSlash:
+                    SmashFX.I.SpawnInkSlash(fx.p0, fx.i1 != 0 ? fx.i1 : 1, fx.a > 0.5f, (FighterId)Mathf.Max(0, fx.i0));
+                    break;
+                case SmashExtraFxKind.GroundBlood:
+                    SmashFX.I.SpawnGroundBloodPool(fx.p0, fx.a > 0.5f);
+                    break;
+                case SmashExtraFxKind.Dust:
+                    SmashFX.I.SpawnDust(fx.p0, fx.i0, fx.a);
+                    break;
+            }
+        }
+
+        public void PlayBeam(Vector2 start, Vector2 end, Color col, float thickness = 0.42f, float life = 0.28f, int sfxCode = 0)
+            => EmitExtraFx(new SmashExtraFx { kind = SmashExtraFxKind.Beam, p0 = start, p1 = end, color = col, a = thickness, b = life, i0 = sfxCode });
+        public void PlaySkyPillar(float x, float height, Color col, float width, float life, FighterId fid)
+            => EmitExtraFx(new SmashExtraFx { kind = SmashExtraFxKind.SkyPillar, p0 = new Vector2(x, height), color = col, a = width, b = life, i0 = (int)fid });
+        public void PlayGrappleChain(Vector2 start, Vector2 anchor, Color col, float life = 0.38f)
+            => EmitExtraFx(new SmashExtraFx { kind = SmashExtraFxKind.GrappleChain, p0 = start, p1 = anchor, color = col, b = life });
+        public void PlayEarthSpikes(Vector2 pos, float radius = 2.2f, int count = 3)
+            => EmitExtraFx(new SmashExtraFx { kind = SmashExtraFxKind.EarthSpikes, p0 = pos, a = radius, i0 = count });
+        public void PlayLightningArcs(Vector2 pos, int count = 4)
+            => EmitExtraFx(new SmashExtraFx { kind = SmashExtraFxKind.LightningArcs, p0 = pos, i0 = count });
+        public void PlayIcePrison(Vector2 pos, float duration = 1.15f)
+            => EmitExtraFx(new SmashExtraFx { kind = SmashExtraFxKind.IcePrison, p0 = pos, b = duration });
+        public void PlayTimeGearBurst(Vector2 pos, float radius = 2.6f, float life = 0.65f)
+            => EmitExtraFx(new SmashExtraFx { kind = SmashExtraFxKind.TimeGearBurst, p0 = pos, a = radius, b = life });
+        public void PlayRageBurst(Vector2 pos, float radius = 2.2f, float life = 0.48f)
+            => EmitExtraFx(new SmashExtraFx { kind = SmashExtraFxKind.RageBurst, p0 = pos, a = radius, b = life });
+        public void PlayHealBurst(Vector2 pos)
+            => EmitExtraFx(new SmashExtraFx { kind = SmashExtraFxKind.HealBurst, p0 = pos });
+        public void PlayJumpRing(Vector2 pos, Color col)
+            => EmitExtraFx(new SmashExtraFx { kind = SmashExtraFxKind.JumpRing, p0 = pos, color = col });
+        public void PlayHitBurstRaw(Vector2 pos, Color col, bool heavy, FighterId? fid, int facing = 1)
+            => EmitExtraFx(new SmashExtraFx { kind = SmashExtraFxKind.HitBurstRaw, p0 = pos, color = col, a = heavy ? 1f : 0f, i0 = fid.HasValue ? (int)fid.Value : -1, i1 = facing });
+        public void PlayTeleportTelegraph(Vector2 origin, Vector2 targetHint, bool hasTarget, Color col, float duration, FighterId fid)
+            => EmitExtraFx(new SmashExtraFx { kind = SmashExtraFxKind.TeleportTelegraph, p0 = origin, p1 = targetHint, a = hasTarget ? 1f : 0f, b = duration, color = col, i0 = (int)fid });
+        public void PlayPickupBurst(Vector2 pos, Color col)
+            => EmitExtraFx(new SmashExtraFx { kind = SmashExtraFxKind.PickupBurst, p0 = pos, color = col });
+        public void PlayInkSlash(Vector2 pos, int facing, bool heavy, FighterId fid)
+            => EmitExtraFx(new SmashExtraFx { kind = SmashExtraFxKind.InkSlash, p0 = pos, a = heavy ? 1f : 0f, i0 = (int)fid, i1 = facing });
+        public void PlayGroundBlood(Vector2 pos, bool heavy)
+            => EmitExtraFx(new SmashExtraFx { kind = SmashExtraFxKind.GroundBlood, p0 = pos, a = heavy ? 1f : 0f });
+        public void PlayDust(Vector2 pos, int count = 5, float spread = 1f)
+            => EmitExtraFx(new SmashExtraFx { kind = SmashExtraFxKind.Dust, p0 = pos, a = spread, i0 = count });
+
+        public bool HasActiveHook(int ownerSlot)
+        {
+            for (int i = 0; i < activeHooks.Count; i++)
+                if (activeHooks[i].ownerSlot == ownerSlot) return true;
+            return false;
+        }
 
         int nextObjId = 1;
         Transform fxParent;
@@ -120,6 +304,7 @@ namespace FPS.Smash
         {
             BannerText = text;
             BannerT = duration;
+            OnExtraFx?.Invoke(new SmashExtraFx { kind = SmashExtraFxKind.Banner, text = text ?? "", b = duration });
         }
 
         /// <summary>Client mirror helper: advance local clock & sync match-end state from host snapshot.</summary>
@@ -173,7 +358,7 @@ namespace FPS.Smash
 
             if (!IsTraining) TimeLeft = Mathf.Max(0f, TimeLeft - dt);
 
-            // 1. Update AI inputs (or passive Training Dummy behavior)
+            // 1. Update AI inputs (or passive Training Dummy behavior) & Training Auto-Demo driver
             for (int i = 0; i < Fighters.Count; i++)
             {
                 var f = Fighters[i];
@@ -181,6 +366,10 @@ namespace FPS.Smash
                 {
                     if (IsTraining) f.input = ThinkTrainingDummy(f, dt);
                     else if (f.ai != null) f.input = f.ai.Think(f, this, dt);
+                }
+                else if (IsTraining && f.isLocalHuman && f.comboState.demoActive)
+                {
+                    f.input = SmashComboSystem.StepAutoDemo(this, f, dt);
                 }
             }
 
@@ -209,11 +398,16 @@ namespace FPS.Smash
 
         void StepFighter(SmashFighter f, float dt)
         {
-            // Combo decay
+            // Combo decay & unique MK combo timers
+            SmashComboSystem.TickState(this, f, dt);
             if (f.comboTimer > 0f)
             {
                 f.comboTimer -= dt;
-                if (f.comboTimer <= 0f) f.comboHits = 0;
+                if (f.comboTimer <= 0f)
+                {
+                    f.comboHits = 0;
+                    SmashComboSystem.OnComboReset(this, f);
+                }
             }
 
             // Cooldowns & timers
@@ -249,7 +443,7 @@ namespace FPS.Smash
                     f.burnTickT = 0.42f;
                     f.hp = Mathf.Max(1f, f.hp - 9f);
                     f.rig?.TriggerFlash(new Color(1f, 0.42f, 0.10f), 0.08f);
-                    SmashFX.I?.SpawnHitBurst(f.pos + Vector2.up * 0.95f, new Color(1f, 0.45f, 0.10f), false, false);
+                    PlayHitBurstRaw(f.pos + Vector2.up * 0.95f, new Color(1f, 0.45f, 0.10f), false, FighterId.Pyro, f.facing);
                 }
             }
 
@@ -262,8 +456,9 @@ namespace FPS.Smash
                 IntegratePhysics(f, dt, false);
                 return;
             }
+            float cdRate = (IsTraining && f.isLocalHuman && f.comboTimer <= 0f) ? 2.4f : 1f;
             for (int c = 0; c < 4; c++)
-                if (f.specialCooldowns[c] > 0f) f.specialCooldowns[c] = Mathf.Max(0f, f.specialCooldowns[c] - dt);
+                if (f.specialCooldowns[c] > 0f) f.specialCooldowns[c] = Mathf.Max(0f, f.specialCooldowns[c] - dt * cdRate);
 
             // Passive ultimate trickle + shield regeneration + training dummy auto-heal
             if (f.Alive)
@@ -333,7 +528,7 @@ namespace FPS.Smash
                 case FighterState.Knockdown:
                     f.vel.x = Mathf.MoveTowards(f.vel.x, 0f, 34f * dt);
                     IntegratePhysics(f, dt, false);
-                    if (f.stateT >= 0.42f && (f.input.moveX != 0 || f.bufJumpT > 0f || f.bufLightT > 0f || f.stateT >= 0.85f))
+                    if (f.stateT >= 0.38f && (f.input.moveX != 0 || f.bufJumpT > 0f || f.bufLightT > 0f || f.bufHeavyT > 0f || f.bufSpecT > 0f || f.bufShieldT > 0f || f.stateT >= 0.85f))
                     {
                         f.invulnT = Mathf.Max(f.invulnT, 0.32f);
                         f.SetState(FighterState.Getup);
@@ -370,17 +565,24 @@ namespace FPS.Smash
                     return;
 
                 case FighterState.JumpSquat:
-                    // Allow W + Light/Heavy/Special pressed within 1-2 frames of W to execute Up-Attack cleanly!
+                    // Forgiving 42ms window so W + J/K/L pressed slightly unevenly executes Up-Attack instead of jumping!
                     if (TryStartCombatAction(f)) return;
+                    // Forgiving drop-through if S was pressed a split-second after Space while standing on a platform!
+                    if (f.standingPlatform >= 0 && (f.input.moveY < 0 || f.doubleTapDrop))
+                    {
+                        PerformPlatformDrop(f, dt);
+                        return;
+                    }
                     f.vel.x = Mathf.MoveTowards(f.vel.x, f.input.moveX * f.Arch.runSpeed * 0.85f, 65f * dt);
                     IntegratePhysics(f, dt, false);
-                    if (f.stateT >= 0.025f)
+                    if (f.stateT >= 0.042f)
                     {
                         f.grounded = false;
                         f.standingPlatform = -1;
                         f.vel.y = f.Arch.jumpVel * (f.speedBuffT > 0f ? 1.14f : 1.0f);
                         f.jumpsLeft = Mathf.Max(0, f.Arch.maxJumps - 1);
                         f.fastFalling = false;
+                        SmashComboSystem.OnNormalJumpTaken(this, f);
                         f.SetState(FighterState.AirRise);
                         EmitFx(SmashFxEvent.Jump, f.pos, f.slot, f.Arch.accentColor);
                     }
@@ -389,9 +591,9 @@ namespace FPS.Smash
                 case FighterState.Land:
                     f.vel.x = Mathf.MoveTowards(f.vel.x, 0f, 70f * dt);
                     IntegratePhysics(f, dt, false);
-                    // Zero sluggishness on landing: allow instant attack, jump, dodge, or run!
+                    // Zero sluggishness on landing: allow instant attack, jump, drop-through, dodge, or run!
                     if (TryStartCombatAction(f)) return;
-                    if (f.bufJumpT > 0f || f.input.moveX != 0 || f.stateT >= 0.075f)
+                    if (f.bufJumpT > 0f || f.doubleTapDrop || f.input.moveX != 0 || f.stateT >= 0.075f)
                         f.SetState(FighterState.Idle);
                     else
                         return;
@@ -407,25 +609,25 @@ namespace FPS.Smash
                 f.jumpsLeft = f.Arch.maxJumps;
                 f.fastFalling = false;
 
-                // Platform drop-through: down + jump or double-tap down while on a platform
-                bool wantDrop = f.standingPlatform >= 0 && ((f.input.moveY < 0 && f.bufJumpT > 0f) || f.input.Down(SmashInputFrame.BtnDrop) || (f.input.moveY < 0 && !f.prevDownHeld && f.downTapTimer > 0f));
+                // Platform drop-through: S + Space, BtnDrop (AI), or double-tap S + S while standing on a one-way platform!
+                bool queuedJumpForDrop = f.comboState.dialCount > 0 && f.comboState.dialQueue[0].kind == DialActionKind.Jump;
+                bool wantDrop = f.standingPlatform >= 0 && (
+                    (f.input.moveY < 0 && (f.bufJumpT > 0f || queuedJumpForDrop))
+                    || f.input.Down(SmashInputFrame.BtnDrop)
+                    || f.doubleTapDrop);
                 if (wantDrop)
                 {
-                    f.bufJumpT = 0f;
-                    f.dropThroughT = 0.24f;
-                    f.grounded = false;
-                    f.standingPlatform = -1;
-                    f.pos.y -= 0.08f;
-                    f.vel.y = -4.5f;
-                    f.SetState(FighterState.AirFall);
-                    IntegratePhysics(f, dt, false);
+                    PerformPlatformDrop(f, dt);
                     return;
                 }
+                if (f.standingPlatform < 0) f.doubleTapDrop = false;
 
-                // Jump takeoff
-                if (f.bufJumpT > 0f)
+                // Jump takeoff (also honors FIFO queued Space jump!)
+                bool queuedJump = f.comboState.dialCount > 0 && f.comboState.dialQueue[0].kind == DialActionKind.Jump;
+                if (f.bufJumpT > 0f || queuedJump)
                 {
                     f.bufJumpT = 0f;
+                    if (queuedJump) f.comboState.PopDial();
                     f.SetState(FighterState.JumpSquat);
                     return;
                 }
@@ -480,8 +682,9 @@ namespace FPS.Smash
             {
                 if (f.coyoteT > 0f) f.coyoteT = Mathf.Max(0f, f.coyoteT - dt);
 
-                // Air jump (coyote or double/triple jump!)
-                if (f.bufJumpT > 0f && (f.coyoteT > 0f || f.jumpsLeft > 0))
+                // Air jump (coyote or double/triple jump — also honors FIFO queued Jump!)
+                bool queuedAirJump = f.comboState.dialCount > 0 && f.comboState.dialQueue[0].kind == DialActionKind.Jump;
+                if ((f.bufJumpT > 0f || queuedAirJump) && (f.coyoteT > 0f || f.jumpsLeft > 0))
                 {
                     f.bufJumpT = 0f;
                     bool isDouble = f.coyoteT <= 0f;
@@ -496,6 +699,7 @@ namespace FPS.Smash
                         f.vel.x = f.facing * f.Arch.airSpeed * 0.9f;
                     }
                     f.fastFalling = false;
+                    SmashComboSystem.OnNormalJumpTaken(this, f);
                     f.SetState(isDouble ? FighterState.AirDoubleJump : FighterState.AirRise);
                     EmitFx(isDouble ? SmashFxEvent.DoubleJump : SmashFxEvent.Jump, f.pos, f.slot, f.Arch.accentColor);
                 }
@@ -524,7 +728,7 @@ namespace FPS.Smash
                 if (f.input.moveY < 0 && f.vel.y < 0.5f)
                     f.fastFalling = true;
 
-                if (f.vel.y < -0.5f && f.state != FighterState.AirFall && !(f.state == FighterState.AirDoubleJump && f.stateT < 0.28f))
+                if (f.vel.y < -0.5f && f.state != FighterState.AirFall && !(f.state == FighterState.AirDoubleJump && f.stateT < 0.36f))
                     f.SetState(FighterState.AirFall);
             }
 
@@ -533,7 +737,8 @@ namespace FPS.Smash
 
         void UpdateInputBuffer(SmashFighter f, float dt)
         {
-            const float Buf = 0.13f;
+            const float Buf = 0.24f;
+            SmashComboSystem.RecordInputs(this, f, dt);
             if (f.bufJumpT > 0f) f.bufJumpT = Mathf.Max(0f, f.bufJumpT - dt);
             if (f.bufLightT > 0f) f.bufLightT = Mathf.Max(0f, f.bufLightT - dt);
             if (f.bufHeavyT > 0f) f.bufHeavyT = Mathf.Max(0f, f.bufHeavyT - dt);
@@ -543,14 +748,30 @@ namespace FPS.Smash
             if (f.downTapTimer > 0f) f.downTapTimer = Mathf.Max(0f, f.downTapTimer - dt);
             if (f.sideTapTimer > 0f) f.sideTapTimer = Mathf.Max(0f, f.sideTapTimer - dt);
 
+            const ushort CombatBtns = SmashInputFrame.BtnLight | SmashInputFrame.BtnHeavy | SmashInputFrame.BtnSpecial | SmashInputFrame.BtnShield | SmashInputFrame.BtnUlt;
+            bool anyCombat = ((f.input.buttons | f.input.pressed) & CombatBtns) != 0;
+
             bool downNow = f.input.moveY < 0;
-            if (downNow && !f.prevDownHeld)
-                f.downTapTimer = 0.24f;
+            if (anyCombat)
+            {
+                f.doubleTapDrop = false;
+                f.downTapTimer = 0f;
+            }
+            else if (downNow && !f.prevDownHeld)
+            {
+                if (f.downTapTimer > 0f)
+                {
+                    f.doubleTapDrop = true;
+                    f.downTapTimer = 0f;
+                }
+                else
+                {
+                    f.downTapTimer = 0.28f;
+                }
+            }
             f.prevDownHeld = downNow;
 
             // Pure side double-tap detector: ONLY triggers when tapping A or D with ZERO combat/shield buttons pressed!
-            const ushort CombatBtns = SmashInputFrame.BtnLight | SmashInputFrame.BtnHeavy | SmashInputFrame.BtnSpecial | SmashInputFrame.BtnShield | SmashInputFrame.BtnUlt;
-            bool anyCombat = ((f.input.buttons | f.input.pressed) & CombatBtns) != 0;
             if (anyCombat)
             {
                 f.sideTapTimer = 0f;
@@ -583,6 +804,20 @@ namespace FPS.Smash
 
         bool TryStartCombatAction(SmashFighter f)
         {
+            // Mortal Kombat FIFO Dial-a-Combo Queue takes full ownership whenever queued inputs exist
+            // (so juggleJumpHoldT, bounceHoldT, HasActiveHook, and FIFO press order are NEVER bypassed by legacy buffers!).
+            if (f.comboState.dialCount > 0)
+            {
+                if (SmashComboSystem.TryStartFromDialQueue(this, f))
+                {
+                    if (f.activeMove == MoveId.Ultimate)
+                        EmitFx(SmashFxEvent.UltActivate, f.pos, f.slot, f.Arch.accentColor);
+                    return true;
+                }
+                return false;
+            }
+
+            // Legacy fallback (only when dialQueue is empty)
             // Ultimate!
             if (f.bufUltT > 0f && f.ultCharge >= 99.5f)
             {
@@ -664,12 +899,73 @@ namespace FPS.Smash
             return false;
         }
 
+        void PerformPlatformDrop(SmashFighter f, float dt)
+        {
+            f.bufJumpT = 0f;
+            f.coyoteT = 0f;
+            f.doubleTapDrop = false;
+            f.comboState.PurgeKind(DialActionKind.Jump);
+            f.dropThroughT = 0.28f;
+            f.grounded = false;
+            f.standingPlatform = -1;
+            f.pos.y -= 0.10f;
+            f.vel.y = -5.2f;
+            f.SetState(FighterState.AirFall);
+            IntegratePhysics(f, dt, false);
+        }
+
         // ================================================================== Attack Execution & Cancel Chains
 
         void StepAttackMotion(SmashFighter f, float dt)
         {
             var mv = f.activeMoveSpec;
             bool inActive = f.stateT >= mv.startup && f.stateT <= mv.startup + mv.active;
+
+            // Phantom Up-Spec (BackstabBlink) & Chronos Specials (TimeBlink / TimeRewind): unmistakable teleport windup telegraph!
+            bool hasTelegraphBlink = (mv.flags & (MoveFlags.BackstabBlink | MoveFlags.TimeBlink | MoveFlags.TimeRewind)) != 0;
+            if (hasTelegraphBlink && f.stateT < mv.startup)
+            {
+                if (!f.moveTelegraphed)
+                {
+                    f.moveTelegraphed = true;
+                    bool hasTgt = false;
+                    Vector2 hintPos = f.pos;
+                    if ((mv.flags & MoveFlags.BackstabBlink) != 0)
+                    {
+                        SmashFighter previewTarget = FindNearestEnemy(f, 9.8f);
+                        hasTgt = previewTarget != null;
+                        hintPos = hasTgt
+                            ? new Vector2(Mathf.Clamp(previewTarget.pos.x - previewTarget.facing * 1.35f, -Arena.HalfWidth + 0.8f, Arena.HalfWidth - 0.8f),
+                                          Mathf.Min(Arena.CeilingY - 2.2f, previewTarget.pos.y + 0.25f))
+                            : new Vector2(Mathf.Clamp(f.pos.x + f.facing * 3.8f, -Arena.HalfWidth + 0.8f, Arena.HalfWidth - 0.8f),
+                                          Mathf.Min(Arena.CeilingY - 2.2f, f.pos.y + 3.2f));
+                        PlayTeleportTelegraph(f.pos, hintPos, hasTgt, f.Arch.accentColor, Mathf.Max(0.16f, mv.startup), f.fighterId);
+                        f.rig?.TriggerFlash(new Color(0.85f, 0.16f, 0.24f), 0.14f);
+                        ProcAudio.Play(Sfx.Trap, 0.58f, -0.18f);
+                    }
+                    else if ((mv.flags & MoveFlags.TimeBlink) != 0)
+                    {
+                        hasTgt = true;
+                        hintPos = new Vector2(Mathf.Clamp(f.pos.x + f.facing * 5.6f, -Arena.HalfWidth + 0.8f, Arena.HalfWidth - 0.8f), f.pos.y);
+                        PlayTeleportTelegraph(f.pos, hintPos, true, f.Arch.accentColor, Mathf.Max(0.16f, mv.startup), f.fighterId);
+                        f.rig?.TriggerFlash(f.Arch.accentColor, 0.14f);
+                        ProcAudio.Play(Sfx.ReassembleStart, 0.58f, 0.12f);
+                    }
+                    else if ((mv.flags & MoveFlags.TimeRewind) != 0)
+                    {
+                        int oldest = (f.rewindHead + 1) % f.rewindPos.Length;
+                        Vector2 oldPos = f.rewindPos[oldest];
+                        hintPos = new Vector2(Mathf.Clamp(oldPos.x, -Arena.HalfWidth + 0.8f, Arena.HalfWidth - 0.8f),
+                                              Mathf.Clamp(oldPos.y, 0.05f, Arena.CeilingY - 2.2f));
+                        PlayTeleportTelegraph(f.pos, hintPos, true, f.Arch.secondaryColor, Mathf.Max(0.16f, mv.startup), f.fighterId);
+                        f.rig?.TriggerFlash(f.Arch.accentColor, 0.14f);
+                        ProcAudio.Play(Sfx.ReassembleStart, 0.62f, -0.05f);
+                    }
+                }
+                // Supernatural hover-damp during windup so the telegraph reads cleanly in both air and ground
+                f.vel.x = Mathf.MoveTowards(f.vel.x, 0f, 36f * dt);
+                if (!f.grounded && f.vel.y < -1.5f) f.vel.y = Mathf.MoveTowards(f.vel.y, -1.5f, 38f * dt);
+            }
 
             // Impulse at active start (guaranteed single-fire via moveSpawnedExtra so no frame/dt edge can ever skip it!)
             if (f.stateT >= mv.startup && !f.moveSpawnedExtra)
@@ -685,7 +981,7 @@ namespace FPS.Smash
                 // Teleport Up (Arcanus Up-Spec — directional blink!)
                 if ((mv.flags & MoveFlags.TeleportUp) != 0)
                 {
-                    SmashFX.I?.SpawnJumpRing(f.pos, f.Arch.accentColor);
+                    PlayJumpRing(f.pos, f.Arch.accentColor);
                     float dx = f.input.moveX != 0 ? f.input.moveX * 4.2f : 0f;
                     float dy = f.input.moveY < 0 ? 1.2f : 4.6f;
                     f.pos.x = Mathf.Clamp(f.pos.x + dx, -Arena.HalfWidth + 0.8f, Arena.HalfWidth - 0.8f);
@@ -693,14 +989,14 @@ namespace FPS.Smash
                     f.grounded = false;
                     f.standingPlatform = -1;
                     f.vel = new Vector2(f.input.moveX * 4.5f, 4.5f);
-                    SmashFX.I?.SpawnHitBurst(f.pos + Vector2.up * 1.0f, f.Arch.accentColor, true, false);
+                    PlayHitBurstRaw(f.pos + Vector2.up * 1.0f, f.Arch.accentColor, true, f.fighterId, f.facing);
                     ProcAudio.Play(Sfx.Warp, 0.7f);
                 }
 
                 // Phantom Up-Spec: Backstab Blink directly BEHIND nearest enemy!
                 if ((mv.flags & MoveFlags.BackstabBlink) != 0)
                 {
-                    SmashFX.I?.SpawnJumpRing(f.pos, f.Arch.accentColor);
+                    PlayJumpRing(f.pos, f.Arch.accentColor);
                     SmashFighter target = FindNearestEnemy(f, 9.8f);
                     if (target != null)
                     {
@@ -717,7 +1013,7 @@ namespace FPS.Smash
                         f.grounded = false; f.standingPlatform = -1;
                         f.vel = new Vector2(f.facing * 5f, 6.5f);
                     }
-                    SmashFX.I?.SpawnHitBurst(f.pos + Vector2.up * 1.0f, f.Arch.accentColor, false, false);
+                    PlayHitBurstRaw(f.pos + Vector2.up * 1.0f, f.Arch.accentColor, true, f.fighterId, f.facing);
                     ProcAudio.Play(Sfx.Warp, 0.72f, 0.15f);
                 }
 
@@ -750,7 +1046,7 @@ namespace FPS.Smash
                     Vector2 start = f.pos + Vector2.up * 1.1f;
                     Vector2 anchor = new Vector2(Mathf.Clamp(start.x + f.facing * 6.5f, -Arena.HalfWidth + 0.5f, Arena.HalfWidth - 0.5f),
                                                  Mathf.Min(Arena.CeilingY - 0.8f, start.y + 7.2f));
-                    SmashFX.I?.SpawnGrappleChain(start, anchor, f.Arch.accentColor, 0.38f);
+                    PlayGrappleChain(start, anchor, f.Arch.accentColor, 0.38f);
                     f.vel = new Vector2(f.facing * 13.5f, 18.8f);
                     f.grounded = false; f.standingPlatform = -1;
                     ProcAudio.Play(Sfx.HookFire, 0.78f);
@@ -790,12 +1086,8 @@ namespace FPS.Smash
                     for (int k = 0; k < 5; k++)
                     {
                         float rx = Mathf.Lerp(-Arena.HalfWidth * 0.75f, Arena.HalfWidth * 0.75f, k / 4f);
-                        var mp = SpawnProjectileCustom(f, mv, new Vector2(f.facing * 4.5f, -15.5f - k * 1.4f), homing: false, boomerang: false, gravityLob: true, bounces: 0);
-                        if (mp != null)
-                        {
-                            mp.pos = new Vector2(rx, Arena.CeilingY - 0.8f - (k % 2) * 1.2f);
-                            if (mp.visual) mp.visual.transform.position = new Vector3(mp.pos.x, mp.pos.y, 0f);
-                        }
+                        Vector2 mPos = new Vector2(rx, Arena.CeilingY - 0.8f - (k % 2) * 1.2f);
+                        SpawnProjectileCustom(f, mv, new Vector2(f.facing * 4.5f, -15.5f - k * 1.4f), homing: false, boomerang: false, gravityLob: true, bounces: 0, spawnPosOverride: mPos);
                     }
                     ShowBanner("МЕТЕОРИТНЫЙ ДОЖДЬ!", 1.2f);
                 }
@@ -804,11 +1096,11 @@ namespace FPS.Smash
                 if ((mv.flags & MoveFlags.TimeBlink) != 0)
                 {
                     Vector2 origin = f.pos;
-                    SmashFX.I?.SpawnJumpRing(origin, f.Arch.secondaryColor);
+                    PlayJumpRing(origin, f.Arch.secondaryColor);
                     f.pos.x = Mathf.Clamp(f.pos.x + f.facing * 5.6f, -Arena.HalfWidth + 0.8f, Arena.HalfWidth - 0.8f);
                     f.vel = new Vector2(f.facing * 6f, Mathf.Max(0f, f.vel.y));
-                    SmashFX.I?.SpawnBeam(origin + Vector2.up, f.pos + Vector2.up, f.Arch.accentColor, 0.28f, 0.26f);
-                    SmashFX.I?.SpawnHitBurst(f.pos + Vector2.up, f.Arch.secondaryColor, true, false);
+                    PlayBeam(origin + Vector2.up, f.pos + Vector2.up, f.Arch.accentColor, 0.28f, 0.26f, 2);
+                    PlayHitBurstRaw(f.pos + Vector2.up, f.Arch.secondaryColor, true, f.fighterId, f.facing);
                     ProcAudio.Play(Sfx.Warp, 0.78f, 0.14f);
                 }
 
@@ -817,15 +1109,15 @@ namespace FPS.Smash
                 {
                     int oldest = (f.rewindHead + 1) % f.rewindPos.Length;
                     Vector2 oldPos = f.rewindPos[oldest];
-                    SmashFX.I?.SpawnBeam(f.pos + Vector2.up, oldPos + Vector2.up, f.Arch.secondaryColor, 0.34f, 0.36f);
+                    PlayBeam(f.pos + Vector2.up, oldPos + Vector2.up, f.Arch.secondaryColor, 0.34f, 0.36f, 2);
                     f.pos = new Vector2(Mathf.Clamp(oldPos.x, -Arena.HalfWidth + 0.8f, Arena.HalfWidth - 0.8f),
                                         Mathf.Clamp(oldPos.y, 0.05f, Arena.CeilingY - 2.2f));
                     f.vel = new Vector2(0f, 4.5f);
                     f.grounded = false; f.standingPlatform = -1;
                     f.hp = Mathf.Min(f.maxHp, f.hp + 110f);
                     f.displayHp = Mathf.Max(f.displayHp, f.hp);
-                    SmashFX.I?.SpawnHealBurst(f.pos);
-                    SmashFX.I?.SpawnPickupBurst(f.pos + Vector2.up * 0.8f, f.Arch.secondaryColor);
+                    PlayHealBurst(f.pos);
+                    PlayPickupBurst(f.pos + Vector2.up * 0.8f, f.Arch.secondaryColor);
                     ShowBanner("ПЕРЕМОТКА!  +110 HP", 0.95f);
                     ProcAudio.Play(Sfx.Warp, 0.85f, 0.08f);
                 }
@@ -834,7 +1126,7 @@ namespace FPS.Smash
                 if ((mv.flags & MoveFlags.TimeBubble) != 0)
                 {
                     EmitFx(SmashFxEvent.Shockwave, f.pos, f.slot, f.Arch.accentColor);
-                    SmashFX.I?.SpawnTimeGearBurst(f.pos, mv.hitRadius, 0.65f);
+                    PlayTimeGearBurst(f.pos, mv.hitRadius, 0.65f);
                     for (int i = 0; i < Fighters.Count; i++)
                     {
                         var v = Fighters[i];
@@ -843,7 +1135,7 @@ namespace FPS.Smash
                         {
                             v.chillT = Mathf.Max(v.chillT, 3.4f);
                             v.vel *= 0.35f;
-                            SmashFX.I?.SpawnJumpRing(v.pos, f.Arch.secondaryColor);
+                            PlayJumpRing(v.pos, f.Arch.secondaryColor);
                         }
                     }
                     ShowBanner("ЗАМЕДЛЕНИЕ ВРЕМЕНИ!", 0.9f);
@@ -858,7 +1150,7 @@ namespace FPS.Smash
                         if (v.slot == f.slot || !v.Alive) continue;
                         v.freezeT = Mathf.Max(v.freezeT, 1.65f);
                         v.vel = Vector2.zero;
-                        SmashFX.I?.SpawnPickupBurst(v.pos + Vector2.up, f.Arch.secondaryColor);
+                        PlayPickupBurst(v.pos + Vector2.up, f.Arch.secondaryColor);
                     }
                     var tgt = FindNearestEnemy(f, 36f);
                     if (tgt != null)
@@ -867,7 +1159,7 @@ namespace FPS.Smash
                         f.facing = tgt.pos.x >= f.pos.x ? 1 : -1;
                     }
                     EmitFx(SmashFxEvent.Shockwave, f.pos, f.slot, f.Arch.secondaryColor);
-                    SmashFX.I?.SpawnTimeGearBurst(f.pos, 4.4f, 0.85f);
+                    PlayTimeGearBurst(f.pos, 4.4f, 0.85f);
                     ShowBanner("ОСТАНОВКА ВРЕМЕНИ!", 1.3f);
                 }
 
@@ -879,7 +1171,7 @@ namespace FPS.Smash
                     f.speedBuffT = Mathf.Max(f.speedBuffT, 6.0f);
                     f.ultCharge = Mathf.Min(100f, f.ultCharge + 20f);
                     EmitFx(SmashFxEvent.Shockwave, f.pos, f.slot, f.Arch.secondaryColor);
-                    SmashFX.I?.SpawnRageBurst(f.pos, mv.hitRadius, 0.52f);
+                    PlayRageBurst(f.pos, mv.hitRadius, 0.52f);
                     ShowBanner("ЯРОСТЬ БЕРСЕРКА!", 1.05f);
                     ProcAudio.Play(Sfx.AbilityReady, 0.9f);
                 }
@@ -888,10 +1180,17 @@ namespace FPS.Smash
                 if ((mv.flags & MoveFlags.HookPull) != 0)
                     ExecuteHookPull(f, mv);
 
-                // Valkyrie Down-Spec: Vertical Sky Lightning Pillar!
+                // Valkyrie Down-Spec & Frost Up-Spec: Vertical Sky Lightning / Cryo Geyser Pillar!
                 if ((mv.flags & MoveFlags.SkyLightning) != 0)
                 {
                     float strikeX = Mathf.Clamp(f.pos.x + f.facing * mv.hitOffsetX, -Arena.HalfWidth + 0.9f, Arena.HalfWidth - 0.9f);
+                    // During an active combo, lock pillar cleanly onto the stunned/launched combo victim within range!
+                    if (f.comboTimer > 0f && f.comboState.lastVictimSlot >= 0 && f.comboState.lastVictimSlot < Fighters.Count)
+                    {
+                        var cv = Fighters[f.comboState.lastVictimSlot];
+                        if (cv.Alive && Mathf.Abs(cv.pos.x - f.pos.x) <= 4.8f)
+                            strikeX = Mathf.Clamp(cv.pos.x, -Arena.HalfWidth + 0.9f, Arena.HalfWidth - 0.9f);
+                    }
                     ExecuteSkyPillar(f, mv, strikeX, 1.55f);
                 }
 
@@ -943,16 +1242,16 @@ namespace FPS.Smash
                 {
                     EmitFx(SmashFxEvent.Shockwave, f.pos, f.slot, f.Arch.accentColor);
                     if (f.fighterId == FighterId.Titan)
-                        SmashFX.I?.SpawnEarthSpikes(f.pos, mv.hitRadius, (mv.flags & MoveFlags.Ultimate) != 0 ? 5 : 3);
+                        PlayEarthSpikes(f.pos, mv.hitRadius, (mv.flags & MoveFlags.Ultimate) != 0 ? 5 : 3);
                 }
 
                 // Spark 3D crackling lightning bolts on specials & ultimate!
                 if (f.fighterId == FighterId.Spark && (mv.id >= MoveId.SpecNeutral || mv.id == MoveId.UpHeavy))
-                    SmashFX.I?.SpawnLightningArcs(f.pos, mv.id == MoveId.Ultimate ? 6 : 3);
+                    PlayLightningArcs(f.pos, mv.id == MoveId.Ultimate ? 6 : 3);
 
                 // Berserk 3D crimson rage spikes on Ultimate!
                 if (f.fighterId == FighterId.Berserk && mv.id == MoveId.Ultimate)
-                    SmashFX.I?.SpawnRageBurst(f.pos, 3.2f, 0.72f);
+                    PlayRageBurst(f.pos, 3.2f, 0.72f);
             }
 
             // Valkyrie Up-Spec: Free steerable 360-degree wing flight!
@@ -979,7 +1278,7 @@ namespace FPS.Smash
                         f.facing = tgt.pos.x >= f.pos.x ? 1 : -1;
                         Vector2 start = f.pos + new Vector2(f.facing * 0.8f, 1.25f);
                         Vector2 end = tgt.pos + Vector2.up * 0.95f;
-                        SmashFX.I?.SpawnBeam(start, end, f.Arch.accentColor, 0.65f, 0.32f);
+                        PlayBeam(start, end, f.Arch.accentColor, 0.65f, 0.32f, 1);
                         ProcAudio.Play(Sfx.ShotSniper, 0.85f, 0.08f);
                         if (tgt.CanBeHit)
                             ApplyHit(f, tgt, mv, 0.85f, 0.85f, end, f.facing);
@@ -1003,7 +1302,7 @@ namespace FPS.Smash
                         f.facing = tgt.pos.x >= f.pos.x ? 1 : -1;
                         f.vel = new Vector2(f.facing * 5f, 3.5f);
                         f.grounded = false; f.standingPlatform = -1;
-                        SmashFX.I?.SpawnJumpRing(f.pos, f.Arch.accentColor);
+                        PlayJumpRing(f.pos, f.Arch.accentColor);
                         ProcAudio.Play(Sfx.Warp, 0.55f, 0.2f);
                     }
                 }
@@ -1038,11 +1337,17 @@ namespace FPS.Smash
             {
                 EmitFx(SmashFxEvent.Shockwave, f.pos, f.slot, f.Arch.accentColor);
                 if (f.fighterId == FighterId.Titan)
-                    SmashFX.I?.SpawnEarthSpikes(f.pos, mv.hitRadius, 4);
+                    PlayEarthSpikes(f.pos, mv.hitRadius, 4);
             }
 
-            // Combo Cancel Windows! (Fluid Light -> Jab2 -> Jab3 -> Heavy / Special / Jump Cancel on Launcher!)
-            if (mv.cancelAt > 0f && f.stateT >= mv.cancelAt)
+            // Mortal Kombat FIFO Dial-a-Combo Cancel Engine (handles Jab chains, Launcher Jump-Cancels, Hero & Universal cancels!)
+            if (f.comboState.dialCount > 0)
+            {
+                if (SmashComboSystem.TryCancelFromDialQueue(this, f))
+                    return;
+            }
+            // Fallback cancel path ONLY when dialQueue is empty
+            else if (mv.cancelAt > 0f && f.stateT >= mv.cancelAt)
             {
                 if (f.bufLightT > 0f)
                 {
@@ -1066,7 +1371,6 @@ namespace FPS.Smash
                 }
                 if (f.moveHitConfirmed)
                 {
-                    // Jump-cancel off Launchers for juicy aerial juggle combos!
                     if ((mv.flags & MoveFlags.Launcher) != 0 && f.bufJumpT > 0f)
                     {
                         f.bufJumpT = 0f;
@@ -1092,7 +1396,12 @@ namespace FPS.Smash
             }
 
             if (f.stateT >= mv.TotalDuration)
+            {
+                // On whiff, prune stale buffered inputs (>140ms old) so stopping presses NEVER triggers phantom swings!
+                if (!f.moveHitConfirmed)
+                    f.comboState.PruneStale(SmashComboSystem.DialQueueTTL - 0.14f);
                 f.SetState(f.grounded ? FighterState.Idle : FighterState.AirFall);
+            }
         }
 
         void StepAttackHitboxes(SmashFighter attacker, float dt)
@@ -1220,16 +1529,16 @@ namespace FPS.Smash
                 return;
             }
 
-            // Combo scaling (rewarding 6-10 hit combos without infinite stunlock)
-            bool victimInCombo = victim.state == FighterState.Hitstun || victim.state == FighterState.Launch;
+            // Combo scaling (rewarding 6-12 hit MK combos without infinite stunlock)
+            bool victimInCombo = victim.state == FighterState.Hitstun || victim.state == FighterState.Launch || victim.freezeT > 0.05f;
             if (attacker != null)
             {
                 if (victimInCombo || attacker.comboTimer > 0f) attacker.comboHits++;
                 else attacker.comboHits = 1;
-                attacker.comboTimer = 1.45f;
+                attacker.comboTimer = 2.65f;
                 if (attacker.comboHits > attacker.maxCombo) attacker.maxCombo = attacker.comboHits;
             }
-            float comboDmgMult = attacker != null ? Mathf.Max(0.45f, 1f - (attacker.comboHits - 1) * 0.06f) : 1f;
+            float comboDmgMult = attacker != null ? Mathf.Max(0.45f, 1f - (attacker.comboHits - 1) * 0.05f) : 1f;
             float powerMult = (attacker != null && attacker.powerBuffT > 0f) ? 1.35f : 1f;
             // Berserk passive: RAGE scales up to +45% damage as HP drops!
             float rageMult = (attacker != null && attacker.fighterId == FighterId.Berserk)
@@ -1245,6 +1554,11 @@ namespace FPS.Smash
             }
             float dmg = mv.damage * dmgScale * comboDmgMult * powerMult * rageMult * shatterMult;
 
+            // Signature MK Hero Combo tracking, unique combo finishers, Training Trial verification & MK physics role!
+            ComboStepRole? mkStepRole = attacker != null
+                ? SmashComboSystem.OnHitLanded(this, attacker, victim, mv, hitPos, ref dmg)
+                : null;
+
             // Elemental status infliction (Pyro Burn, Frost/Chronos Chill & Solid Freeze)
             if ((mv.flags & MoveFlags.BurnDot) != 0)
             {
@@ -1257,8 +1571,8 @@ namespace FPS.Smash
             {
                 victim.freezeT = 1.15f;
                 victim.chillT = Mathf.Max(victim.chillT, 3.0f);
-                SmashFX.I?.SpawnIcePrison(victim.pos, victim.freezeT);
-                SmashFX.I?.SpawnPickupBurst(victim.pos + Vector2.up * 0.95f, new Color(0.48f, 0.95f, 1f));
+                PlayIcePrison(victim.pos, victim.freezeT);
+                PlayPickupBurst(victim.pos + Vector2.up * 0.95f, new Color(0.48f, 0.95f, 1f));
                 ShowBanner("ЗАМОРОЖЕН!", 0.85f);
             }
 
@@ -1277,7 +1591,7 @@ namespace FPS.Smash
                 {
                     attacker.hp = Mathf.Min(attacker.maxHp, attacker.hp + dmg * 0.30f);
                     attacker.displayHp = Mathf.Max(attacker.displayHp, attacker.hp);
-                    SmashFX.I?.SpawnHealBurst(attacker.pos);
+                    PlayHealBurst(attacker.pos);
                 }
                 if (IsTraining && attacker.isLocalHuman)
                 {
@@ -1316,22 +1630,31 @@ namespace FPS.Smash
                 return;
             }
 
-            // Knockback & Launch
+            // Knockback & Launch (shaped by Mortal Kombat combo keep-in/juggle/bounce physics when mid-combo!)
             float invWeight = 1f / Mathf.Max(0.6f, victim.Arch.weight);
             float kbPower = (attacker != null && attacker.powerBuffT > 0f) ? 1.22f : 1f;
             float kbX = hitDir * mv.kbX * kbScale * kbPower * invWeight;
             float kbY = mv.kbY * kbScale * kbPower * invWeight;
+
+            float stunMult = attacker != null ? Mathf.Max(0.78f, 1f - (attacker.comboHits - 1) * 0.018f) : 1f;
+            float hitstun = mv.hitstun * stunMult;
+            bool wallBounce = (mv.flags & MoveFlags.WallBounce) != 0;
+            bool groundBounce = (mv.flags & (MoveFlags.GroundBounce | MoveFlags.Spike)) != 0;
+
+            SmashComboSystem.ApplyComboHitPhysics(attacker, victim, mv, hitDir, mkStepRole,
+                ref kbX, ref kbY, ref hitstun, ref wallBounce, ref groundBounce);
+
             victim.vel = new Vector2(kbX, kbY);
             // Any upward knockback MUST detach from ground so gravity always applies (prevents levitation!)
             if (kbY > 0.05f) { victim.grounded = false; victim.standingPlatform = -1; }
 
-            float stunMult = attacker != null ? Mathf.Max(0.55f, 1f - (attacker.comboHits - 1) * 0.045f) : 1f;
-            victim.hitstunT = mv.hitstun * stunMult;
-            victim.wallBounceAvail = (mv.flags & MoveFlags.WallBounce) != 0;
-            victim.groundBounceAvail = (mv.flags & (MoveFlags.GroundBounce | MoveFlags.Spike)) != 0;
+            victim.hitstunT = hitstun;
+            victim.wallBounceAvail = wallBounce;
+            victim.groundBounceAvail = groundBounce;
             victim.facing = -hitDir;
+            victim.comboState.ClearDialQueue();
 
-            bool bigLaunch = victim.vel.magnitude >= 11.5f;
+            bool bigLaunch = victim.vel.magnitude >= 11.5f || (!victim.grounded && victim.pos.y > 0.25f) || kbY >= 4.0f;
             victim.SetState(bigLaunch ? FighterState.Launch : FighterState.Hitstun);
         }
 
@@ -1346,7 +1669,7 @@ namespace FPS.Smash
             victim.SetState(FighterState.KO);
             GlobalSlowMoT = 0.45f;
 
-            EmitFx(SmashFxEvent.KO, victim.pos, victim.slot, victim.slotColor);
+            EmitFx(SmashFxEvent.KO, victim.pos, killer != null ? killer.slot : victim.slot, victim.slotColor);
             OnKO?.Invoke(killer != null ? killer.slot : -1, victim.slot);
             ShowBanner(victim.stocks > 0 ? $"НОКАУТ!  {victim.displayName}" : $"ВЫБЫЛ!  {victim.displayName}", 1.5f);
         }
@@ -1362,7 +1685,11 @@ namespace FPS.Smash
             if (f.hitstunT <= 0f)
             {
                 if (f.grounded && f.state == FighterState.Launch)
+                {
                     f.SetState(FighterState.Knockdown);
+                    // If already slid on the floor during Launch, advance Knockdown slightly so total lying time stays crisp
+                    f.stateT = 0.16f;
+                }
                 else
                     f.SetState(f.grounded ? FighterState.Idle : FighterState.AirFall);
             }
@@ -1371,6 +1698,7 @@ namespace FPS.Smash
         void StartBlockParry(SmashFighter f)
         {
             f.bufShieldT = 0f;
+            f.comboState.ClearDialQueue();
             f.SetState(FighterState.Shield);
             if (f.parryCooldownT <= 0f)
             {
@@ -1383,6 +1711,7 @@ namespace FPS.Smash
         void StartDodge(SmashFighter f, bool air, int explicitDir = 0)
         {
             f.bufShieldT = 0f;
+            f.comboState.ClearDialQueue();
             f.dodgeCooldownT = air ? 0.50f : 0.34f;
             f.invulnT = 0.24f;
             int dir = explicitDir != 0 ? explicitDir : (f.input.moveX != 0 ? (f.input.moveX > 0 ? 1 : -1) : f.facing);
@@ -1482,6 +1811,8 @@ namespace FPS.Smash
                 // Valkyrie unique passive: Wing Glide when holding Space while falling!
                 bool wingGlide = f.Arch.hasWings && f.vel.y < -0.5f && f.input.Held(SmashInputFrame.BtnJump) && f.state != FighterState.Hitstun && f.state != FighterState.Launch;
                 float g = wingGlide ? f.Arch.gravity * 0.24f : (f.fastFalling ? f.Arch.fastFallGravity : f.Arch.gravity);
+                // MK-style floaty juggle gravity for launched/hitstunned victims so aerial combos feel smooth, readable & forgiving!
+                if (f.state == FighterState.Hitstun || f.state == FighterState.Launch) g *= 0.56f;
                 float maxFall = wingGlide ? -3.2f : -28f;
                 f.vel.y = Mathf.Max(maxFall, f.vel.y - g * dt);
             }
@@ -1557,14 +1888,15 @@ namespace FPS.Smash
 
             if (landedNow)
             {
-                // Ground bounce on heavy downward spikes!
-                if ((f.state == FighterState.Launch || f.state == FighterState.Hitstun) && f.groundBounceAvail && f.vel.y < -8.5f)
+                // Ground bounce on heavy downward spikes (crisp MK bounce re-launch right in front of attacker!)
+                if ((f.state == FighterState.Launch || f.state == FighterState.Hitstun) && f.groundBounceAvail && f.vel.y < -8.0f)
                 {
                     f.groundBounceAvail = false;
-                    f.vel.y = Mathf.Clamp(-f.vel.y * 0.68f, 8.5f, 15.5f);
-                    f.vel.x *= 0.72f;
-                    f.hitstunT = Mathf.Max(f.hitstunT, 0.45f);
-                    f.hitstopT = 0.07f;
+                    f.vel.y = Mathf.Clamp(-f.vel.y * 0.76f, 10.5f, 14.5f);
+                    f.vel.x *= 0.45f;
+                    f.hitstunT = Mathf.Max(f.hitstunT, 1.18f);
+                    f.hitstopT = 0.08f;
+                    SmashComboSystem.OnVictimGroundBounced(this, f);
                     EmitFx(SmashFxEvent.GroundBounce, f.pos, f.slot, f.slotColor);
                     return;
                 }
@@ -1575,7 +1907,13 @@ namespace FPS.Smash
                 f.fastFalling = false;
                 f.jumpsLeft = f.Arch.maxJumps;
 
-                if (allowLandState && fallSpd > 6.5f)
+                if (f.state == FighterState.Launch)
+                {
+                    if (fallSpd > 2.5f) EmitFx(SmashFxEvent.Land, f.pos, f.slot, Color.white);
+                    if (f.hitstunT <= 0.28f)
+                        f.SetState(FighterState.Knockdown);
+                }
+                else if (allowLandState && fallSpd > 6.5f)
                 {
                     f.SetState(FighterState.Land);
                     EmitFx(SmashFxEvent.Land, f.pos, f.slot, Color.white);
@@ -1636,7 +1974,7 @@ namespace FPS.Smash
             float reach = f.fighterId == FighterId.Vector ? 24.0f : 16.5f;
             float endX = Mathf.Clamp(start.x + f.facing * reach, -Arena.HalfWidth + 0.2f, Arena.HalfWidth - 0.2f);
             Vector2 end = new Vector2(endX, start.y);
-            SmashFX.I?.SpawnBeam(start, end, f.Arch.accentColor, 0.56f, 0.30f);
+            PlayBeam(start, end, f.Arch.accentColor, 0.56f, 0.30f, 1);
             ProcAudio.Play(Sfx.ShotSniper, 0.72f, 0.1f);
 
             float minX = Mathf.Min(start.x, end.x) - 0.4f;
@@ -1645,8 +1983,11 @@ namespace FPS.Smash
             {
                 var v = Fighters[i];
                 if (v.slot == f.slot || !v.CanBeHit) continue;
-                if (v.pos.x >= minX && v.pos.x <= maxX && Mathf.Abs((v.pos.y + 0.95f) - start.y) <= 1.15f)
+                if (v.pos.x >= minX && v.pos.x <= maxX && Mathf.Abs((v.pos.y + 0.95f) - start.y) <= 1.48f)
+                {
+                    f.moveHitConfirmed = true;
                     ApplyHit(f, v, mv, 1f, 1f, new Vector2(v.pos.x, start.y), f.facing);
+                }
             }
         }
 
@@ -1744,8 +2085,9 @@ namespace FPS.Smash
                         hk.caught = hitEnemy;
                         hk.currentTip = hitEnemy.pos + Vector2.up * 1.0f;
                         hk.catchStartPos = hitEnemy.pos;
+                        owner.moveHitConfirmed = true;
                         ProcAudio.Play(Sfx.HookHit, 0.85f);
-                        SmashFX.I?.SpawnHitBurst(hk.currentTip, owner.Arch.accentColor, true, false);
+                        PlayHitBurstRaw(hk.currentTip, owner.Arch.accentColor, true, owner.fighterId, hk.facing);
                         ApplyHit(owner, hitEnemy, hk.spec, 1f, 0.10f, hk.currentTip, hk.facing);
                         if (hitEnemy.Alive && hitEnemy.state != FighterState.Shield)
                         {
@@ -1822,9 +2164,12 @@ namespace FPS.Smash
                     {
                         if (hk.caught != null && hk.caught.Alive)
                         {
-                            hk.caught.vel = new Vector2(-hk.facing * 1.4f, 3.6f);
-                            hk.caught.hitstunT = Mathf.Max(hk.caught.hitstunT, 0.56f);
-                            SmashFX.I?.SpawnHitBurst(hk.caught.pos + Vector2.up, owner.Arch.accentColor, false, false);
+                            // Classic Mortal Kombat "GET OVER HERE!" standing stagger right in front of Phantom!
+                            hk.caught.pos = new Vector2(pullX, owner.pos.y);
+                            hk.caught.vel = new Vector2(0f, 0.6f);
+                            hk.caught.grounded = owner.grounded;
+                            hk.caught.hitstunT = Mathf.Max(hk.caught.hitstunT, 1.15f);
+                            PlayHitBurstRaw(hk.caught.pos + Vector2.up, owner.Arch.accentColor, false, owner.fighterId, hk.facing);
                         }
                         SmashFX.I?.DestroyLiveSpectralChain(hk.chainHandle);
                         activeHooks.RemoveAt(i);
@@ -1835,24 +2180,23 @@ namespace FPS.Smash
 
         void ExecuteSkyPillar(SmashFighter f, MoveSpec mv, float x, float width)
         {
-            SmashFX.I?.SpawnSkyPillar(x, Arena.CeilingY, f.Arch.accentColor, width, 0.38f);
-            if (f.fighterId == FighterId.Valkyrie)
-                SmashFX.I?.SpawnHeavenSpear(x, 0f, width * 0.65f, 0.52f);
-            else if (f.fighterId == FighterId.Frost)
-                SmashFX.I?.SpawnIcePrison(new Vector2(x, 0f), 0.58f);
+            PlaySkyPillar(x, Arena.CeilingY, f.Arch.accentColor, width, 0.38f, f.fighterId);
             ProcAudio.Play(Sfx.Explosion, 0.72f, 0.16f);
             for (int i = 0; i < Fighters.Count; i++)
             {
                 var v = Fighters[i];
                 if (v.slot == f.slot || !v.CanBeHit) continue;
-                if (Mathf.Abs(v.pos.x - x) <= width * 0.85f)
+                if (Mathf.Abs(v.pos.x - x) <= width * 0.95f)
+                {
+                    f.moveHitConfirmed = true;
                     ApplyHit(f, v, mv, 1f, 1f, new Vector2(x, v.pos.y + 1.0f), v.pos.x >= x ? 1 : -1);
+                }
             }
         }
 
-        SmashProjectile SpawnProjectileCustom(SmashFighter owner, MoveSpec mv, Vector2 velocity, bool homing, bool boomerang, bool gravityLob = false, int bounces = 0)
+        SmashProjectile SpawnProjectileCustom(SmashFighter owner, MoveSpec mv, Vector2 velocity, bool homing, bool boomerang, bool gravityLob = false, int bounces = 0, Vector2? spawnPosOverride = null)
         {
-            Vector2 p = owner.pos + new Vector2(owner.facing * mv.hitOffsetX, mv.hitOffsetY);
+            Vector2 p = spawnPosOverride ?? (owner.pos + new Vector2(owner.facing * mv.hitOffsetX, mv.hitOffsetY));
             float life = mv.projLife > 0.1f ? mv.projLife : 1.4f;
             var proj = new SmashProjectile
             {
@@ -1877,8 +2221,10 @@ namespace FPS.Smash
                 proj.visual = SmashFX.I.CreateProjectileVisual(owner.fighterId, owner.Arch.accentColor, proj.radius, mv.flags);
                 proj.visual.transform.SetParent(fxParent, false);
                 proj.visual.transform.position = new Vector3(p.x, p.y, 0f);
+                SmashFX.OrientProjectileVisual(proj.visual.transform, owner.fighterId, velocity, 0f);
             }
             Projectiles.Add(proj);
+            OnProjectileSpawned?.Invoke(proj);
             ProcAudio.Play(Sfx.Throw, 0.55f, 0.1f);
             return proj;
         }
@@ -1939,7 +2285,7 @@ namespace FPS.Smash
                             p.bouncesLeft--;
                             p.vel.y = Mathf.Abs(p.vel.y) * 0.62f;
                             p.vel.x *= 0.85f;
-                            SmashFX.I?.SpawnJumpRing(new Vector2(p.pos.x, 0.06f), p.color);
+                            PlayJumpRing(new Vector2(p.pos.x, 0.06f), p.color);
                         }
                         else
                         {
@@ -1958,19 +2304,7 @@ namespace FPS.Smash
                 if (p.visual)
                 {
                     p.visual.transform.position = new Vector3(p.pos.x, p.pos.y, 0f);
-                    bool directional = p.ownerFighter == FighterId.Ronin
-                                    || p.ownerFighter == FighterId.Valkyrie
-                                    || p.ownerFighter == FighterId.Frost
-                                    || p.ownerFighter == FighterId.Vector;
-                    if (directional && p.vel.sqrMagnitude > 0.01f)
-                    {
-                        float ang = Mathf.Atan2(p.vel.y, p.vel.x) * Mathf.Rad2Deg;
-                        p.visual.transform.rotation = Quaternion.Euler(0f, 0f, ang);
-                    }
-                    else
-                    {
-                        p.visual.transform.Rotate(0f, 0f, -Mathf.Sign(p.vel.x == 0f ? 1f : p.vel.x) * 620f * dt);
-                    }
+                    SmashFX.OrientProjectileVisual(p.visual.transform, p.ownerFighter, p.vel, dt);
                 }
 
                 bool dead = p.life <= 0f || (!p.boomerang && (Mathf.Abs(p.pos.x) > Arena.HalfWidth || p.pos.y < -0.5f));
@@ -1997,6 +2331,8 @@ namespace FPS.Smash
                                 break;
                             }
                             p.hitSlots.Add(v.slot);
+                            if (owner != null && owner.state == FighterState.Attack && owner.activeMove == p.spec.id)
+                                owner.moveHitConfirmed = true;
                             int hdir = p.vel.x >= 0f ? 1 : -1;
                             ApplyHit(owner, v, p.spec, p.boomerang ? 0.72f : 1f, 1f, p.pos, hdir);
                             if (!p.boomerang) { dead = true; break; }
@@ -2017,7 +2353,8 @@ namespace FPS.Smash
                                 ApplyHit(owner, v, p.spec, 0.85f, 0.85f, p.pos, v.pos.x >= p.pos.x ? 1 : -1);
                         }
                     }
-                    SmashFX.I?.SpawnHitBurst(p.pos, p.color, p.gravityLob, false);
+                    PlayHitBurstRaw(p.pos, p.color, p.gravityLob, owner != null ? (FighterId?)owner.fighterId : null, p.vel.x >= 0f ? 1 : -1);
+                    OnProjectileEnded?.Invoke(p.id, p.pos, p.color, p.gravityLob, owner != null ? (int)owner.fighterId : -1, p.vel.x >= 0f ? 1 : -1);
                     if (p.visual) UnityEngine.Object.Destroy(p.visual);
                     Projectiles.RemoveAt(i);
                 }
@@ -2222,7 +2559,7 @@ namespace FPS.Smash
                 case PickupKind.Medkit:
                     f.hp = Mathf.Min(f.maxHp, f.hp + 220f);
                     f.displayHp = Mathf.Max(f.displayHp, f.hp);
-                    SmashFX.I?.SpawnHealBurst(f.pos);
+                    PlayHealBurst(f.pos);
                     break;
                 case PickupKind.PowerCore:
                     f.powerBuffT = 8.0f;

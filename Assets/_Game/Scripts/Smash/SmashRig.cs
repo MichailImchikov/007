@@ -30,7 +30,16 @@ namespace FPS.Smash
         public Transform groundShadow;
         Transform wingL, wingR;
         SmashSkinnedRig skinnedRig;
+        Smash2DSpriteRig spriteRig;
         public bool IsSkinned => skinnedRig != null;
+        public bool IsSprite2D => spriteRig != null;
+
+        FighterState cachedState;
+        MoveSpec cachedMove;
+        float cachedStateT;
+        bool cachedHitstop;
+        bool cachedGrounded = true;
+        float cachedHitstunT;
 
         public float ArmLen { get; private set; } = 0.56f;
         public float LegLen { get; private set; } = 0.84f;
@@ -94,6 +103,15 @@ namespace FPS.Smash
             StandHip = LegLen * 0.98f + 0.08f * h;
 
             modelRoot = Child(transform, "ModelRoot", Vector3.zero);
+
+            // Prefer Dark Fantasy 2D frame-by-frame gothic sprite rig when available!
+            spriteRig = Smash2DSpriteRig.TryCreate(arch, modelRoot);
+            if (spriteRig != null)
+            {
+                weaponTip = spriteRig.WeaponTip;
+                weaponBase = spriteRig.WeaponBase;
+                return;
+            }
 
             // Prefer custom Blender-authored rigged & animated 3D fighter model when present in Resources
             skinnedRig = SmashSkinnedRig.TryCreate(arch, modelRoot);
@@ -588,16 +606,35 @@ namespace FPS.Smash
         {
             flashColor = color;
             flashT = Mathf.Max(flashT, duration);
+            if (spriteRig != null)
+                spriteRig.TriggerFlash(color, duration);
         }
 
-        public void ApplySkinnedAnimation(FighterState state, in MoveSpec activeMove, float stateT, float dt, Vector2 vel, bool hitstop)
+        public void ApplySkinnedAnimation(FighterState state, in MoveSpec activeMove, float stateT, float dt, Vector2 vel, bool hitstop, bool grounded = true, float hitstunT = 0f)
         {
+            cachedState = state;
+            cachedMove = activeMove;
+            cachedStateT = stateT;
+            cachedHitstop = hitstop;
+            cachedGrounded = grounded;
+            cachedHitstunT = hitstunT;
             if (skinnedRig != null)
                 skinnedRig.Evaluate(Arch, state, activeMove, stateT, dt, vel, hitstop);
         }
 
         public void ApplyPose(in SmashPose pose, int facing, float dt, Vector2 vel, bool shieldOn, float shield01, bool parryWindow, bool superArmor, bool ultReady, float shadowY, float time, bool isAttacking)
         {
+            // Pure 2D Dark Fantasy sprite fighter path
+            if (spriteRig != null)
+            {
+                modelRoot.localPosition = Vector3.zero;
+                modelRoot.localRotation = Quaternion.identity;
+                modelRoot.localScale = Vector3.one;
+                spriteRig.EvaluateAndRender(cachedState, cachedMove, cachedStateT, facing, dt, vel, cachedHitstop,
+                    shieldOn, shield01, parryWindow, superArmor, ultReady, shadowY, time, cachedGrounded, cachedHitstunT);
+                return;
+            }
+
             // Smooth 3/4 facing turn so character looks dynamic instead of snapping flat
             float targetYaw = facing >= 0 ? 76f : -76f;
             visualYaw = Mathf.MoveTowardsAngle(visualYaw, targetYaw, dt * 1100f);

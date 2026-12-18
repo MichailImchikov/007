@@ -22,14 +22,34 @@ namespace FPS.Smash
         GameObject bannerBox, comboBox, pausePanel, endPanel, trainingPanel;
         Text trainingMoveText, trainingGuideText, trainingDummyBtnLbl;
         bool trainingGuideVisible = true;
+        SmashComboTrainerUI comboTrainer;
         FighterId lastGuideFighter = (FighterId)255;
         RectTransform cardsBar, overheadLayer, endRowsRoot;
         Text endTitleText;
 
+        static readonly Color GothicBg = new Color(0.065f, 0.048f, 0.052f, 0.94f);
+        static readonly Color GothicDark = new Color(0.028f, 0.020f, 0.022f, 0.96f);
+        static readonly Color GothicGold = new Color(0.76f, 0.58f, 0.26f, 0.95f);
+        static readonly Color GothicBlood = new Color(0.72f, 0.08f, 0.08f, 1.00f);
+        static readonly Color GothicBloodBright = new Color(0.92f, 0.14f, 0.10f, 1.00f);
+        static readonly Color GothicParchment = new Color(0.92f, 0.85f, 0.72f, 1.00f);
+
+        static readonly Dictionary<string, Sprite> portraitCache = new Dictionary<string, Sprite>();
+
+        static Sprite LoadPortrait(FighterId id)
+        {
+            string key = id.ToString();
+            if (portraitCache.TryGetValue(key, out var cached)) return cached;
+            var tex = Resources.Load<Texture2D>($"Smash/DarkFantasy2D/Fighters/{key}_Portrait");
+            Sprite spr = tex ? Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f) : null;
+            portraitCache[key] = spr;
+            return spr;
+        }
+
         class FighterCard
         {
             public RectTransform root;
-            public Image accentBar, hpFill, hpDrain, ultFill, cardBg;
+            public Image accentBar, hpFill, hpDrain, ultFill, cardBg, portraitImg;
             public Text nameText, charText, hpNumText, ultLabel;
             public Image[] stockPips;
         }
@@ -71,43 +91,43 @@ namespace FPS.Smash
             overheadLayer = UIKit.Rect("OverheadLayer", root);
             UIKit.Fill(overheadLayer);
 
-            // ---- Top Match Header Pill
-            var topPill = UIKit.Panel(root, "TopHeader", new Color(0.03f, 0.045f, 0.07f, 0.86f), 12).rectTransform;
+            // ---- Top Match Header Pill (Gothic Iron & Tarnished Gold Plaque)
+            var topPill = UIKit.Panel(root, "TopHeader", GothicBg, 6).rectTransform;
             topPill.anchorMin = topPill.anchorMax = topPill.pivot = new Vector2(0.5f, 1f);
-            topPill.sizeDelta = new Vector2(360f, 68f);
+            topPill.sizeDelta = new Vector2(390f, 70f);
             topPill.anchoredPosition = new Vector2(0f, -14f);
-            UIKit.FrameBorder(topPill, 12, UIKit.Border);
+            UIKit.FrameBorder(topPill, 6, GothicGold);
 
-            timerText = UIKit.Label(topPill, "04:00", 34, TextAnchor.UpperCenter, UIKit.TextC, true, FontStyle.Bold);
+            timerText = UIKit.Label(topPill, "04:00", 32, TextAnchor.UpperCenter, GothicParchment, true, FontStyle.Bold);
             UIKit.Fill(timerText.rectTransform, 0f, 22f, 0f, 4f);
-            arenaText = UIKit.Label(topPill, SmashSettings.ArenaName(SmashSettings.SelectedArena), 13, TextAnchor.LowerCenter, UIKit.Accent, true);
+            arenaText = UIKit.Label(topPill, SmashSettings.ArenaName(SmashSettings.SelectedArena), 13, TextAnchor.LowerCenter, GothicBloodBright, true, FontStyle.Bold);
             UIKit.Fill(arenaText.rectTransform, 0f, 6f, 0f, 0f);
 
             // Net status / Join code badge (top-right)
-            netInfoText = UIKit.Label(root, "", 16, TextAnchor.UpperRight, UIKit.Accent, true);
+            netInfoText = UIKit.Label(root, "", 15, TextAnchor.UpperRight, GothicGold, true);
             netInfoText.rectTransform.anchorMin = netInfoText.rectTransform.anchorMax = netInfoText.rectTransform.pivot = new Vector2(1f, 1f);
             netInfoText.rectTransform.sizeDelta = new Vector2(560f, 44f);
             netInfoText.rectTransform.anchoredPosition = new Vector2(-24f, -18f);
 
-            // ---- Center Dramatic Banner (positioned upper-mid so central combat stays clear)
-            bannerBox = UIKit.Panel(root, "BannerBox", new Color(0.02f, 0.03f, 0.055f, 0.84f), 16).gameObject;
+            // ---- Center Dramatic Banner (Darkest Dungeon Judgement Callout!)
+            bannerBox = UIKit.Panel(root, "BannerBox", GothicBg, 6).gameObject;
             var brt = (RectTransform)bannerBox.transform;
-            brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0.5f, 0.76f);
-            brt.sizeDelta = new Vector2(720f, 94f);
-            UIKit.FrameBorder(brt, 16, UIKit.Accent);
-            bannerText = UIKit.Label(brt, "", 46, TextAnchor.MiddleCenter, UIKit.TextC, true, FontStyle.Bold);
-            UIKit.Fill(bannerText.rectTransform);
+            brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0.5f, 0.78f);
+            brt.sizeDelta = new Vector2(780f, 96f);
+            UIKit.FrameBorder(brt, 6, GothicBloodBright);
+            bannerText = UIKit.Label(brt, "", 38, TextAnchor.MiddleCenter, GothicParchment, true, FontStyle.Bold);
+            UIKit.Fill(bannerText.rectTransform, 14f, 6f, 14f, 6f);
             bannerBox.SetActive(false);
 
-            // ---- Dynamic Combo Callout (right-mid so it never overlaps Training Panel)
-            comboBox = UIKit.Panel(root, "ComboBox", new Color(0.04f, 0.055f, 0.09f, 0.82f), 12).gameObject;
+            // ---- Dynamic Combo Callout (Bloodshed Counter)
+            comboBox = UIKit.Panel(root, "ComboBox", GothicBg, 6).gameObject;
             var crt = (RectTransform)comboBox.transform;
-            crt.anchorMin = crt.anchorMax = new Vector2(1f, 0.66f);
+            crt.anchorMin = crt.anchorMax = new Vector2(1f, 0.57f);
             crt.pivot = new Vector2(1f, 0.5f);
-            crt.sizeDelta = new Vector2(310f, 86f);
+            crt.sizeDelta = new Vector2(320f, 88f);
             crt.anchoredPosition = new Vector2(-28f, 0f);
-            UIKit.FrameBorder(crt, 12, UIKit.AccentCool);
-            comboText = UIKit.Label(crt, "", 28, TextAnchor.MiddleCenter, UIKit.AccentCool, true, FontStyle.Bold);
+            UIKit.FrameBorder(crt, 6, GothicBloodBright);
+            comboText = UIKit.Label(crt, "", 28, TextAnchor.MiddleCenter, GothicBloodBright, true, FontStyle.Bold);
             UIKit.Fill(comboText.rectTransform, 10f, 6f, 10f, 6f);
             comboBox.SetActive(false);
 
@@ -130,6 +150,7 @@ namespace FPS.Smash
             controlsText.rectTransform.anchoredPosition = new Vector2(0f, 4f);
 
             BuildTrainingPanel();
+            comboTrainer = SmashComboTrainerUI.Attach(root, mode);
             BuildPausePanel();
             BuildEndPanel();
         }
@@ -142,24 +163,24 @@ namespace FPS.Smash
 
         void BuildTrainingPanel()
         {
-            trainingPanel = UIKit.Panel(root, "TrainingPanel", new Color(0.028f, 0.042f, 0.068f, 0.88f), 14).gameObject;
+            trainingPanel = UIKit.Panel(root, "TrainingPanel", GothicBg, 6).gameObject;
             var rt = (RectTransform)trainingPanel.transform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
             rt.sizeDelta = new Vector2(490f, 526f);
             rt.anchoredPosition = new Vector2(20f, -16f);
-            UIKit.FrameBorder(rt, 14, UIKit.AccentDim);
+            UIKit.FrameBorder(rt, 6, GothicGold);
 
-            UIKit.Label(rt, "РЕЖИМ ТРЕНИРОВКИ  ·  [Tab] скрыть", 15, TextAnchor.UpperLeft, UIKit.Accent, true, FontStyle.Bold).rectTransform.SetTop(12f, 22f, 16f);
+            UIKit.Label(rt, "РЕЖИМ ТРЕНИРОВКИ  ·  [Tab] скрыть", 15, TextAnchor.UpperLeft, GothicGold, true, FontStyle.Bold).rectTransform.SetTop(12f, 22f, 16f);
 
             // Live readout box: last move + combo dmg
-            var liveBox = UIKit.Panel(rt, "LiveMoveBox", new Color(0.06f, 0.84f, 1f, 0.10f), 8).rectTransform;
+            var liveBox = UIKit.Panel(rt, "LiveMoveBox", new Color(0.45f, 0.06f, 0.05f, 0.26f), 4).rectTransform;
             liveBox.SetTop(38f, 64f, 14f);
-            UIKit.FrameBorder(liveBox, 8, UIKit.AccentDim);
-            trainingMoveText = UIKit.Label(liveBox, "Нажми J, K, L или Space!", 15, TextAnchor.MiddleLeft, UIKit.TextC, true);
+            UIKit.FrameBorder(liveBox, 4, GothicBlood);
+            trainingMoveText = UIKit.Label(liveBox, "Нажми J, K, L или Space!", 15, TextAnchor.MiddleLeft, GothicParchment, true);
             UIKit.Fill(trainingMoveText.rectTransform, 12f, 4f, 12f, 4f);
 
             // Fighter moves & beginner combo tips
-            trainingGuideText = UIKit.Label(rt, "", 13, TextAnchor.UpperLeft, new Color(0.86f, 0.92f, 0.98f, 0.92f));
+            trainingGuideText = UIKit.Label(rt, "", 13, TextAnchor.UpperLeft, new Color(0.88f, 0.82f, 0.72f, 0.94f));
             trainingGuideText.rectTransform.SetTop(110f, 282f, 16f);
 
             // Quick clickable action buttons inside training panel
@@ -170,16 +191,16 @@ namespace FPS.Smash
             bdrt.anchoredPosition = new Vector2(14f, 82f);
             trainingDummyBtnLbl = UIKit.LabelOf(btnDummy);
 
-            var btnUlt = UIKit.Button(rt, "Ульта 100% + Сброс [T]", () => mode.TrainingFillUltAndReset(), UIKit.Style.Primary, 14);
+            var btnUlt = UIKit.Button(rt, "Кара 100% + Сброс [T]", () => mode.TrainingFillUltAndReset(), UIKit.Style.Primary, 14);
             var burt = (RectTransform)btnUlt.transform;
             burt.anchorMin = burt.anchorMax = burt.pivot = new Vector2(1f, 0f);
             burt.sizeDelta = new Vector2(206f, 36f);
             burt.anchoredPosition = new Vector2(-14f, 82f);
 
-            // Quick hero swap strip: Row 1 [1..6], Row 2 [7..0, -] (all 11 fighters)
+            // Quick hero swap strip
             string[] shortNames =
             {
-                "1 Ронин", "2 Титан", "3 Искра", "4 Арканус", "5 Фантом", "6 Валькир.",
+                "1 Инквиз.", "2 Палач", "3 Искра", "4 Арканус", "5 Фантом", "6 Валькир.",
                 "7 Пиро", "8 Фрост", "9 Вектор", "0 Хронос", "- Берсерк"
             };
             for (int i = 0; i < shortNames.Length; i++)
@@ -209,69 +230,96 @@ namespace FPS.Smash
             if (endPanel) endPanel.SetActive(false);
 
             int n = Mathf.Max(1, fighters.Count);
-            float cardW = Mathf.Min(315f, (1820f - (n - 1) * 14f) / n);
-            float totalW = n * cardW + (n - 1) * 14f;
+            float cardW = Mathf.Min(395f, (1820f - (n - 1) * 16f) / n);
+            float totalW = n * cardW + (n - 1) * 16f;
             float startX = -totalW * 0.5f + cardW * 0.5f;
 
             for (int i = 0; i < fighters.Count; i++)
             {
                 var f = fighters[i];
-                var card = UIKit.Panel(cardsBar, "Card_" + i, new Color(0.035f, 0.05f, 0.08f, 0.90f), 12).rectTransform;
+                var card = UIKit.Panel(cardsBar, "Card_" + i, GothicBg, 6).rectTransform;
                 card.anchorMin = card.anchorMax = new Vector2(0.5f, 0.5f);
                 card.pivot = new Vector2(0.5f, 0.5f);
-                card.sizeDelta = new Vector2(cardW, 126f);
-                card.anchoredPosition = new Vector2(startX + i * (cardW + 14f), 0f);
-                UIKit.FrameBorder(card, 12, f.isLocalHuman ? f.slotColor : UIKit.Border);
+                card.sizeDelta = new Vector2(cardW, 132f);
+                card.anchoredPosition = new Vector2(startX + i * (cardW + 16f), 0f);
+                UIKit.FrameBorder(card, 6, f.isLocalHuman ? GothicGold : new Color(0.42f, 0.30f, 0.22f, 0.85f));
 
-                var accent = UIKit.Solid(card, "Accent", f.slotColor);
+                var accent = UIKit.Solid(card, "Accent", f.isLocalHuman ? GothicGold : GothicBlood);
                 accent.rectTransform.anchorMin = new Vector2(0f, 1f);
                 accent.rectTransform.anchorMax = new Vector2(1f, 1f);
                 accent.rectTransform.pivot = new Vector2(0.5f, 1f);
-                accent.rectTransform.sizeDelta = new Vector2(0f, 4f);
+                accent.rectTransform.sizeDelta = new Vector2(0f, 3f);
+
+                // Darkest Dungeon Square Gothic Fighter Portrait on left of card!
+                float textLeft = 14f;
+                Image portImg = null;
+                var portSpr = LoadPortrait(f.fighterId);
+                if (portSpr != null)
+                {
+                    var pFrame = UIKit.Panel(card, "PortraitFrame", GothicDark, 4).rectTransform;
+                    pFrame.anchorMin = pFrame.anchorMax = pFrame.pivot = new Vector2(0f, 0.5f);
+                    pFrame.sizeDelta = new Vector2(106f, 106f);
+                    pFrame.anchoredPosition = new Vector2(12f, -1f);
+                    UIKit.FrameBorder(pFrame, 4, GothicGold);
+
+                    var pGo = new GameObject("PortraitImg", typeof(RectTransform), typeof(Image));
+                    pGo.transform.SetParent(pFrame, false);
+                    portImg = pGo.GetComponent<Image>();
+                    portImg.sprite = portSpr;
+                    portImg.preserveAspect = true;
+                    UIKit.Fill(portImg.rectTransform, 3f, 3f, 3f, 3f);
+                    textLeft = 128f;
+                }
 
                 string tag = f.isLocalHuman ? "ВЫ · " : f.isBot ? "БОТ · " : $"P{i + 1} · ";
-                var nLbl = UIKit.Label(card, tag + f.displayName, 17, TextAnchor.UpperLeft, UIKit.TextC, true, FontStyle.Bold);
-                UIKit.Fill(nLbl.rectTransform, 12f, 0f, 12f, 10f);
+                var nLbl = UIKit.Label(card, tag + f.displayName, 16, TextAnchor.UpperLeft, GothicParchment, true, FontStyle.Bold);
+                UIKit.Fill(nLbl.rectTransform, textLeft, 0f, 12f, 12f);
 
-                var cLbl = UIKit.Label(card, f.Arch.name, 13, TextAnchor.UpperRight, f.Arch.accentColor, true);
-                UIKit.Fill(cLbl.rectTransform, 12f, 0f, 12f, 12f);
+                var cLbl = UIKit.Label(card, f.Arch.name, 14, TextAnchor.UpperRight, GothicGold, true, FontStyle.Bold);
+                UIKit.Fill(cLbl.rectTransform, textLeft, 0f, 12f, 12f);
 
-                // HP bar track + delayed drain + live fill
-                var hpTrack = UIKit.Panel(card, "HpTrack", new Color(0.015f, 0.02f, 0.035f, 0.96f), 6).rectTransform;
-                hpTrack.SetTop(38f, 24f, 12f);
-                var drain = UIKit.Solid(hpTrack, "Drain", new Color(1f, 0.85f, 0.3f, 0.85f));
+                // Crimson Blood HP Bar track + gold delayed damage drain + blood fill!
+                var hpTrack = UIKit.Panel(card, "HpTrack", GothicDark, 4).rectTransform;
+                hpTrack.anchorMin = new Vector2(0f, 1f); hpTrack.anchorMax = new Vector2(1f, 1f);
+                hpTrack.pivot = new Vector2(0.5f, 1f);
+                hpTrack.offsetMin = new Vector2(textLeft, -66f);
+                hpTrack.offsetMax = new Vector2(-12f, -40f);
+                UIKit.FrameBorder(hpTrack, 4, new Color(0.38f, 0.24f, 0.16f, 0.8f));
+
+                var drain = UIKit.Solid(hpTrack, "Drain", new Color(0.96f, 0.72f, 0.24f, 0.90f));
                 UIKit.Fill(drain.rectTransform, 2f, 2f, 2f, 2f);
                 drain.rectTransform.pivot = new Vector2(0f, 0.5f);
-                var fill = UIKit.Solid(hpTrack, "Fill", f.slotColor);
+                var fill = UIKit.Solid(hpTrack, "Fill", GothicBlood);
                 UIKit.Fill(fill.rectTransform, 2f, 2f, 2f, 2f);
                 fill.rectTransform.pivot = new Vector2(0f, 0.5f);
 
-                var hpTxt = UIKit.Label(hpTrack, "", 14, TextAnchor.MiddleCenter, Color.white, true, FontStyle.Bold);
+                var hpTxt = UIKit.Label(hpTrack, "", 14, TextAnchor.MiddleCenter, GothicParchment, true, FontStyle.Bold);
                 UIKit.Fill(hpTxt.rectTransform);
 
-                // Stock pips row
+                // Stock pips row (crimson wax seals)
                 int maxPips = Mathf.Clamp(SmashSettings.Stocks, 1, 5);
                 var pips = new Image[maxPips];
                 for (int p = 0; p < maxPips; p++)
                 {
-                    var pip = UIKit.Panel(card, "Pip_" + p, f.slotColor, 4);
+                    var pip = UIKit.Panel(card, "Pip_" + p, GothicBloodBright, 3);
                     var prt = pip.rectTransform;
                     prt.anchorMin = prt.anchorMax = prt.pivot = new Vector2(0f, 0f);
                     prt.sizeDelta = new Vector2(18f, 12f);
-                    prt.anchoredPosition = new Vector2(12f + p * 23f, 38f);
+                    prt.anchoredPosition = new Vector2(textLeft + p * 23f, 42f);
                     pips[p] = pip;
                 }
 
-                // Ultimate bar at bottom of card
-                var ultTrack = UIKit.Panel(card, "UltTrack", new Color(0.015f, 0.02f, 0.035f, 0.96f), 5).rectTransform;
+                // Burning Gold "КАРА / ФАНАТИЗМ" Ultimate bar at bottom of card
+                var ultTrack = UIKit.Panel(card, "UltTrack", GothicDark, 4).rectTransform;
                 ultTrack.anchorMin = new Vector2(0f, 0f); ultTrack.anchorMax = new Vector2(1f, 0f);
                 ultTrack.pivot = new Vector2(0.5f, 0f);
-                ultTrack.sizeDelta = new Vector2(-24f, 22f);
-                ultTrack.anchoredPosition = new Vector2(0f, 9f);
-                var uFill = UIKit.Solid(ultTrack, "UltFill", f.Arch.accentColor);
+                ultTrack.offsetMin = new Vector2(textLeft, 12f);
+                ultTrack.offsetMax = new Vector2(-12f, 34f);
+                UIKit.FrameBorder(ultTrack, 4, new Color(0.45f, 0.32f, 0.16f, 0.85f));
+                var uFill = UIKit.Solid(ultTrack, "UltFill", GothicGold);
                 UIKit.Fill(uFill.rectTransform, 1f, 1f, 1f, 1f);
-                var uLbl = UIKit.Label(ultTrack, "УЛЬТА 0%", 12, TextAnchor.MiddleCenter, UIKit.TextC, true, FontStyle.Bold);
-                uLbl.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.85f);
+                var uLbl = UIKit.Label(ultTrack, "КАРА 0%", 12, TextAnchor.MiddleCenter, GothicParchment, true, FontStyle.Bold);
+                uLbl.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.90f);
                 UIKit.Fill(uLbl.rectTransform);
 
                 cards.Add(new FighterCard
@@ -279,6 +327,7 @@ namespace FPS.Smash
                     root = card,
                     cardBg = card.GetComponent<Image>(),
                     accentBar = accent,
+                    portraitImg = portImg,
                     hpFill = fill,
                     hpDrain = drain,
                     ultFill = uFill,
@@ -291,13 +340,13 @@ namespace FPS.Smash
 
                 // Overhead compact indicator
                 var oh = UIKit.Rect("Overhead_" + i, overheadLayer);
-                oh.sizeDelta = new Vector2(110f, 32f);
-                var ohLbl = UIKit.Label(oh, f.isLocalHuman ? "▼ ВЫ" : $"▼ P{i + 1}", 13, TextAnchor.UpperCenter, f.slotColor, true, FontStyle.Bold);
+                oh.sizeDelta = new Vector2(116f, 32f);
+                var ohLbl = UIKit.Label(oh, f.isLocalHuman ? "▼ ВЫ" : $"▼ {f.Arch.name}", 12, TextAnchor.UpperCenter, f.isLocalHuman ? GothicGold : GothicBloodBright, true, FontStyle.Bold);
                 UIKit.Fill(ohLbl.rectTransform, 0f, 10f, 0f, 0f);
-                var ohTrack = UIKit.Panel(oh, "OHBar", new Color(0f, 0f, 0f, 0.65f), 3).rectTransform;
-                ohTrack.anchorMin = new Vector2(0.12f, 0f); ohTrack.anchorMax = new Vector2(0.88f, 0f);
+                var ohTrack = UIKit.Panel(oh, "OHBar", new Color(0f, 0f, 0f, 0.78f), 2).rectTransform;
+                ohTrack.anchorMin = new Vector2(0.10f, 0f); ohTrack.anchorMax = new Vector2(0.90f, 0f);
                 ohTrack.pivot = new Vector2(0.5f, 0f); ohTrack.sizeDelta = new Vector2(0f, 7f); ohTrack.anchoredPosition = new Vector2(0f, 2f);
-                var ohFill = UIKit.Solid(ohTrack, "OHFill", f.slotColor);
+                var ohFill = UIKit.Solid(ohTrack, "OHFill", GothicBloodBright);
                 UIKit.Fill(ohFill.rectTransform, 1f, 1f, 1f, 1f);
                 markers.Add(new OverheadMarker { root = oh, tagText = ohLbl, hpFill = ohFill });
             }
@@ -327,10 +376,11 @@ namespace FPS.Smash
             if (timerText) timerText.text = sim.IsTraining ? "ТРЕНИРОВКА" : $"{secs / 60:00}:{secs % 60:00}";
             if (arenaText) arenaText.text = SmashSettings.ArenaName(sim.Arena ? sim.Arena.Id : SmashSettings.SelectedArena);
 
-            // Training panel live readout
+            // Training panel live readout + interactive Combo School panel
+            bool showTr = sim.IsTraining && trainingGuideVisible;
+            comboTrainer?.Tick(sim, dt, showTr);
             if (trainingPanel)
             {
-                bool showTr = sim.IsTraining && trainingGuideVisible;
                 if (trainingPanel.activeSelf != showTr) trainingPanel.SetActive(showTr);
                 if (showTr && sim.Fighters.Count > 0)
                 {
@@ -349,26 +399,27 @@ namespace FPS.Smash
                         lastGuideFighter = me.fighterId;
                         string comboTip = me.fighterId switch
                         {
-                            FighterId.Ronin => "J → J → W+J (подброс) → Space → W+L (вихрь)!",
-                            FighterId.Titan => "A/D+K (удар в стену!) → A/D+L (таран) → S+L (волна)!",
-                            FighterId.Spark => "J → J → W+J → Space → J → W+L (воздушное комбо)!",
-                            FighterId.Phantom => "A/D+L (Крюк тянет!) → W+J → Space → W+L (Шаг за спину)!",
-                            FighterId.Valkyrie => "S+L (Молния!) → W+L (Полёт WASD) → L (Град копий в воздухе)!",
-                            FighterId.Pyro => "A/D+L (Граната!) → L (Огнемёт) → W+L (Рокет-джамп + поджог)!",
-                            FighterId.Frost => "S+L (Заморозка!) → A/D+K (Раскол +35% урона!) → W+L (Гейзер)!",
-                            FighterId.Vector => "L (Рейлган с отдачей) → A/D+L (Сальто-залп) → W+L (Гарпун)!",
-                            FighterId.Chronos => "S+L (Купол замедления) → A/D+L (Блинк) → W+L (Откат +110 HP)!",
-                            FighterId.Berserk => "S+L (Рёв Ярости!) → A/D+L (Прорыв) → J → J → W+L (Штопор)!",
-                            _ => "S+L (Грави-мина) → L (3 наводящихся орба) → A/D+L (Лазер)!",
+                            FighterId.Ronin => "MK-серия: J → J → S+J → A/D+K  |  Казнь: J → S+J → A/D+L → W+J → Space → J → S+J → K!",
+                            FighterId.Titan => "MK-серия: J → J → S+J → A/D+L  |  Казнь: J → J → S+K → L → W+J → Space → A/D+J → S+L!",
+                            FighterId.Spark => "MK-серия: J → J → S+J → K → L  |  8 шагов: J → J → S+J → W+J → Space → J → W+J → W+L → S+L!",
+                            FighterId.Phantom => "Крюк Скорпиона: A/D+L → J → J → S+J → K  |  8 шагов через Крюк + Блинк + Отскок!",
+                            FighterId.Arcanus => "MK-серия: J → J → S+J → A/D+L  |  Казнь: J → J → S+K → W+J → Space → J → S+J → K!",
+                            FighterId.Valkyrie => "MK-серия: J → J → S+J → A/D+L  |  8 шагов: J → J → S+J → S+L → W+L → J → S+J → K!",
+                            FighterId.Pyro => "MK-серия: J → J → S+J → A/D+K → L  |  Казнь: J → J → S+K → W+J → Space → J → S+J → K!",
+                            FighterId.Frost => "Саб-Зиро: J → J → S+J → S+L (Лёд!) → K (Раскол!)  |  8 шагов через Таран-заморозку!",
+                            FighterId.Vector => "Ган-фу: J → J → S+J → A/D+K → L  |  Казнь: J → J → S+J → W+J → Space → J → S+J → K!",
+                            FighterId.Chronos => "Телепорт: A/D+L → J → J → S+J → K  |  8 шагов через Телепорт + Стазис + Отскок!",
+                            FighterId.Berserk => "MK-серия: J → J → S+J → K → A/D+L  |  8 шагов через Клич Ярости [S+L] + Натиск + Отскок!",
+                            _ => "Жми [H] для Авто-Демо или [G] для сброса позиции!",
                         };
                         trainingGuideText.text =
-                            $"<b><color=#0FD6FF>ОСНОВЫ:</color></b>\n" +
-                            $"• <b>J</b> (ЛКМ) — быстрые удары (жми 3 раза = комбо!) · <b>A+A/D+D</b> — кувырок\n" +
-                            $"• <b>W+J</b> — подброс · <b>K</b> (ПКМ) — тяжёлый · <b>L</b> (Q) + <b>W/A/S/D</b> — спецы\n" +
-                            $"• <b>Shift / E</b> в момент удара — <b>ПАРИРОВАНИЕ + КОНТРАТАКА!</b>\n\n" +
-                            $"<b><color=#FFBD42>ПОПРОБУЙ КОМБО ({me.Arch.name}):</color></b>\n" +
+                            $"<b><color=#D8A650>ОСНОВЫ БОЯ:</color></b>\n" +
+                            $"• <b>J</b> (ЛКМ) — быстрые удары (жми 3 раза = комбо!) · <b>A+A/D+D</b> — уклон\n" +
+                            $"• <b>W+J</b> — подброс · <b>K</b> (ПКМ) — казнь/тяжёлый · <b>L</b> (Q) + <b>W/A/S/D</b> — спецы\n" +
+                            $"• <b>Shift / E</b> в момент удара — <b>СВЯЩЕННОЕ ПАРИРОВАНИЕ!</b>\n\n" +
+                            $"<b><color=#E03628>ПОПРОБУЙ КОМБО ({me.Arch.name}):</color></b>\n" +
                             $"<i>{comboTip}</i>\n\n" +
-                            $"<b><color=#0FD6FF>СПЕЦПРИЁМЫ ({me.Arch.name}):</color></b>\n" +
+                            $"<b><color=#D8A650>ПРИЁМЫ ({me.Arch.name}):</color></b>\n" +
                             string.Join("\n", me.Arch.moveHints);
                     }
                 }
@@ -416,16 +467,24 @@ namespace FPS.Smash
                 }
             }
 
-            // Combo Callout
+            // Combo Callout (MK-style Hits + Damage readout; shifts left of Combo School panel during Training!)
             if (comboBox && comboText)
             {
+                var crt = (RectTransform)comboBox.transform;
+                crt.anchoredPosition = new Vector2(showTr ? -526f : -28f, 0f);
                 if (comboDisplayT > 0f)
                 {
                     comboDisplayT -= dt;
                     comboBox.SetActive(true);
-                    string rank = comboDisplayCount >= 8 ? "ЛЕГЕНДАРНО!" : comboDisplayCount >= 5 ? "ОГОНЬ!" : "КОМБО!";
-                    comboText.text = $"<b>{comboDisplayCount}x</b> {rank}\n<size=15>{comboDisplayOwner}</size>";
-                    comboText.color = comboDisplayColor;
+                    string rank = comboDisplayCount >= 10 ? "БРУТАЛЬНАЯ КАЗНЬ!"
+                                : comboDisplayCount >= 7 ? "КАЗНЬ!"
+                                : comboDisplayCount >= 5 ? "КРОВАВАЯ РАСПРАВА!"
+                                : "КОМБО!";
+                    string dmgPart = sim.IsTraining && sim.CurrentComboDmg > 1f
+                        ? $"  ·  {Mathf.RoundToInt(sim.CurrentComboDmg)} УРОНА"
+                        : "";
+                    comboText.text = $"<b>{comboDisplayCount}x</b> {rank}\n<size=15>{comboDisplayOwner}{dmgPart}</size>";
+                    comboText.color = GothicBloodBright;
                 }
                 else
                 {
@@ -444,43 +503,45 @@ namespace FPS.Smash
 
                 c.hpFill.rectTransform.anchorMax = new Vector2(hp01, 1f);
                 c.hpDrain.rectTransform.anchorMax = new Vector2(dr01, 1f);
-                c.hpFill.color = hp01 < 0.25f ? UIKit.Bad : f.slotColor;
+                c.hpFill.color = hp01 < 0.28f ? GothicBloodBright : GothicBlood;
                 string buffTag = "";
                 if (f.powerBuffT > 0.1f) buffTag += $"  <color=#FF6238><b>УРОН {Mathf.CeilToInt(f.powerBuffT)}с</b></color>";
-                if (f.speedBuffT > 0.1f) buffTag += $"  <color=#1EE8FF><b>СКОР {Mathf.CeilToInt(f.speedBuffT)}с</b></color>";
-                if (f.freezeT > 0.1f) buffTag += "  <color=#76ECFF><b>ЛЁД</b></color>";
-                else if (f.chillT > 0.1f) buffTag += "  <color=#96E0FF><b>ХОЛОД</b></color>";
-                if (f.burnT > 0.1f) buffTag += "  <color=#FF7822><b>ОГОНЬ</b></color>";
+                if (f.speedBuffT > 0.1f) buffTag += $"  <color=#E2B860><b>СКОР {Mathf.CeilToInt(f.speedBuffT)}с</b></color>";
+                if (f.freezeT > 0.1f) buffTag += "  <color=#8CAEC8><b>ОЦЕП.</b></color>";
+                else if (f.chillT > 0.1f) buffTag += "  <color=#96B8CE><b>ХОЛОД</b></color>";
+                if (f.burnT > 0.1f) buffTag += "  <color=#FF7822><b>КОСТЁР</b></color>";
                 if (f.fighterId == FighterId.Berserk && hp01 < 0.78f && !f.Eliminated)
                 {
                     int ragePct = Mathf.RoundToInt((1f - hp01) * 45f);
                     if (ragePct >= 10) buffTag += $"  <color=#FF3846><b>ЯРОСТЬ +{ragePct}%</b></color>";
                 }
-                c.hpNumText.text = f.Eliminated ? "ВЫБЫЛ" : $"{Mathf.CeilToInt(f.hp)} / {Mathf.CeilToInt(f.maxHp)}{buffTag}";
-                c.cardBg.color = f.Eliminated ? new Color(0.03f, 0.03f, 0.04f, 0.55f) : new Color(0.035f, 0.05f, 0.08f, 0.90f);
+                c.hpNumText.text = f.Eliminated ? "ПАЛ" : $"{Mathf.CeilToInt(f.hp)} / {Mathf.CeilToInt(f.maxHp)}{buffTag}";
+                c.cardBg.color = f.Eliminated ? new Color(0.03f, 0.02f, 0.02f, 0.55f) : GothicBg;
 
                 for (int p = 0; p < c.stockPips.Length; p++)
-                    c.stockPips[p].color = p < f.stocks ? f.slotColor : new Color(1f, 1f, 1f, 0.12f);
+                    c.stockPips[p].color = p < f.stocks ? GothicBloodBright : new Color(1f, 1f, 1f, 0.10f);
 
                 c.ultFill.rectTransform.anchorMax = new Vector2(u01, 1f);
                 bool ultReady = u01 >= 0.995f && !f.Eliminated;
                 if (ultReady)
                 {
                     float pulse = 0.72f + Mathf.Sin(Time.unscaledTime * 10f) * 0.28f;
-                    c.ultFill.color = Color.Lerp(f.Arch.accentColor, Color.white, pulse * 0.45f);
-                    c.ultLabel.text = f.isLocalHuman ? "★ УЛЬТА ГОТОВА [R/F] ★" : "★ УЛЬТА ГОТОВА ★";
+                    c.ultFill.color = Color.Lerp(GothicGold, GothicBloodBright, pulse * 0.45f);
+                    c.ultLabel.text = f.isLocalHuman ? "✠ КАРА ГОТОВА [R/F] ✠" : "✠ КАРА ГОТОВА ✠";
                 }
                 else
                 {
-                    c.ultFill.color = f.Arch.accentColor * 0.78f;
-                    c.ultLabel.text = $"УЛЬТА {Mathf.FloorToInt(f.ultCharge)}%";
+                    c.ultFill.color = new Color(0.68f, 0.48f, 0.20f, 0.92f);
+                    c.ultLabel.text = $"КАРА {Mathf.FloorToInt(f.ultCharge)}%";
                 }
 
-                // Overhead screen projection
+                // Overhead screen projection (drops height when fighter is lying flat on the floor!)
                 var oh = markers[i];
                 if (f.Alive && cam)
                 {
-                    Vector3 wp = new Vector3(f.pos.x, f.pos.y + 2.25f * f.Arch.heightScale, 0f);
+                    bool lying = f.state == FighterState.Knockdown || (f.state == FighterState.Launch && f.grounded);
+                    float yOff = lying ? 1.15f : 2.25f;
+                    Vector3 wp = new Vector3(f.pos.x, f.pos.y + yOff * f.Arch.heightScale, 0f);
                     Vector3 sp = cam.WorldToScreenPoint(wp);
                     bool vis = sp.z > 0.1f;
                     oh.root.gameObject.SetActive(vis);
@@ -489,6 +550,30 @@ namespace FPS.Smash
                         RectTransformUtility.ScreenPointToLocalPointInRectangle(overheadLayer, sp, null, out var lp);
                         oh.root.anchoredPosition = lp;
                         oh.hpFill.rectTransform.anchorMax = new Vector2(hp01, 1f);
+                        if (f.isLocalHuman && oh.tagText)
+                        {
+                            if (f.state == FighterState.Knockdown)
+                            {
+                                bool canWake = f.stateT >= 0.38f;
+                                oh.tagText.text = canWake ? "▼ ВСТАТЬ!" : "▼ ЛЕЖИТ";
+                                oh.tagText.color = canWake ? new Color(1.0f, 0.90f, 0.36f) : new Color(0.86f, 0.34f, 0.30f);
+                            }
+                            else if (f.state == FighterState.Getup)
+                            {
+                                oh.tagText.text = "▼ ВСТАЁТ";
+                                oh.tagText.color = GothicParchment;
+                            }
+                            else if (f.state == FighterState.Launch || f.state == FighterState.Hitstun)
+                            {
+                                oh.tagText.text = "▼ ОГЛУШЁН";
+                                oh.tagText.color = GothicBloodBright;
+                            }
+                            else
+                            {
+                                oh.tagText.text = "▼ ВЫ";
+                                oh.tagText.color = GothicGold;
+                            }
+                        }
                     }
                 }
                 else

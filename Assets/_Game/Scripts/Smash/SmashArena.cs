@@ -35,6 +35,9 @@ namespace FPS.Smash
 
         readonly List<(Transform t, Vector3 basePos, float speed, float amp, float phase)> floaters =
             new List<(Transform, Vector3, float, float, float)>();
+        Transform parallaxBg;
+        Vector3 parallaxBgBase;
+        readonly List<SpriteRenderer> torchGlows = new List<SpriteRenderer>();
 
         public static SmashArena Build(ArenaId id)
         {
@@ -113,6 +116,22 @@ namespace FPS.Smash
                 if (!f.t) continue;
                 f.t.localPosition = f.basePos + new Vector3(0f, Mathf.Sin(simTime * f.speed + f.phase) * f.amp, 0f);
             }
+            if (parallaxBg && Camera.main)
+            {
+                Vector3 cp = Camera.main.transform.position;
+                parallaxBg.localPosition = parallaxBgBase + new Vector3(cp.x * 0.42f, (cp.y - 3.2f) * 0.25f, 0f);
+            }
+            for (int i = 0; i < torchGlows.Count; i++)
+            {
+                var sr = torchGlows[i];
+                if (!sr) continue;
+                float flick = 0.84f + 0.16f * Mathf.Sin(simTime * (9.5f + i * 2.3f) + i * 1.7f)
+                              + 0.08f * Mathf.Sin(simTime * (21f + i * 3.1f));
+                Color c = sr.color;
+                c.a = 0.34f * flick;
+                sr.color = c;
+                sr.transform.localScale = Vector3.one * (3.6f * (0.94f + 0.08f * flick));
+            }
         }
 
         /// <summary>Returns the highest floor or platform surface directly under (x, y) for ground shadow projection.</summary>
@@ -129,48 +148,221 @@ namespace FPS.Smash
             return best;
         }
 
-        // ================================================================== ARENA 1: NEON ROOF (Expanded Cyberpunk Rooftop)
+        // ================================================================== ARENA 1: GOTHIC CATHEDRAL OF THE INQUISITION (Darkest Dungeon 2D)
 
         void BuildNeonRoof()
         {
             HalfWidth = 17.5f;
             CeilingY = 16.5f;
+            torchGlows.Clear();
+            parallaxBg = null;
 
-            var mFloor = MakeSurfaceMat(new Color(0.11f, 0.13f, 0.20f), new Color(0.10f, 0.88f, 1f), 0.7f, 0.32f);
-            var mPlat = MakeSurfaceMat(new Color(0.14f, 0.17f, 0.27f), new Color(0.15f, 0.85f, 1f), 1.0f, 0.26f);
-            var mWall = MakeHexWallMat(new Color(0.08f, 0.88f, 1f, 0.24f), 6.5f);
-            var mCyan = SmashRig.MakeMat(new Color(0.08f, 0.90f, 1f), 0.1f, 0.85f, new Color(0.10f, 0.90f, 1f) * 2.6f);
-            var mPink = SmashRig.MakeMat(new Color(1f, 0.20f, 0.58f), 0.1f, 0.85f, new Color(1f, 0.22f, 0.62f) * 2.4f);
-            var mMetal = SmashRig.MakeMat(new Color(0.09f, 0.11f, 0.16f), 0.6f, 0.4f);
+            var bgTex = Resources.Load<Texture2D>("Smash/DarkFantasy2D/Arena/Cathedral_BG");
+            var platTex = Resources.Load<Texture2D>("Smash/DarkFantasy2D/Arena/Stone_Platform");
 
-            Box("Floor", new Vector3(0f, -0.45f, 0f), new Vector3(HalfWidth * 2f + 2.0f, 0.9f, 6.6f), mFloor);
-            Box("FloorTrimFront", new Vector3(0f, -0.02f, -3.15f), new Vector3(HalfWidth * 2f + 1.6f, 0.14f, 0.20f), mCyan);
-            Box("FloorTrimBack", new Vector3(0f, -0.02f, 3.15f), new Vector3(HalfWidth * 2f + 1.6f, 0.12f, 0.20f), mPink);
-
-            BuildBoundaryWalls(HalfWidth, CeilingY, mMetal, mCyan, mWall);
-
-            // 5-Platform 3-Tier Cyberpunk Rooftop
-            AddPlatform(-10.5f, 2.85f, 3.3f, 0f, 0f, 0f, mPlat, mCyan);
-            AddPlatform(10.5f, 2.85f, 3.3f, 0f, 0f, 0f, mPlat, mCyan);
-            AddPlatform(-4.6f, 5.55f, 2.9f, 0f, 0f, 0f, mPlat, mPink);
-            AddPlatform(4.6f, 5.55f, 2.9f, 0f, 0f, 0f, mPlat, mPink);
-            AddPlatform(0.0f, 8.45f, 3.4f, 0f, 0f, 0f, mPlat, mCyan);
-
-            BuildBackdrop(new Color(0.03f, 0.04f, 0.10f), new Color(0.14f, 0.06f, 0.24f), new Color(0.05f, 0.20f, 0.36f));
-            var rng = new System.Random(77);
-            for (int i = -13; i <= 13; i++)
+            // 1. Full-Bleed Gothic Cathedral 2D Parallax Backdrop
+            if (bgTex)
             {
-                float bx = i * 3.1f + (float)(rng.NextDouble() - 0.5) * 1.1f;
-                float bh = 7.0f + (float)rng.NextDouble() * 14f;
-                float bw = 1.8f + (float)rng.NextDouble() * 1.8f;
-                float bz = 11.5f + (float)rng.NextDouble() * 6f;
-                Box("Tower_" + i, new Vector3(bx, bh * 0.5f - 2.5f, bz), new Vector3(bw, bh, 2.4f), mMetal);
-                var trim = (i % 2 == 0) ? mCyan : mPink;
-                Box("TowerNeon_" + i, new Vector3(bx, bh - 2.6f, bz - 1.25f), new Vector3(bw * 0.85f, 0.18f, 0.14f), trim);
+                bgTex.filterMode = FilterMode.Bilinear;
+                bgTex.wrapMode = TextureWrapMode.Clamp;
+                var bgSpr = Sprite.Create(bgTex, new Rect(0, 0, bgTex.width, bgTex.height), new Vector2(0.5f, 0.5f), 100f);
+                var bgGo = new GameObject("CathedralBackdrop2D");
+                bgGo.transform.SetParent(transform, false);
+                var bgSr = bgGo.AddComponent<SpriteRenderer>();
+                bgSr.sprite = bgSpr;
+                bgSr.sortingOrder = -100;
+                // Slightly dim backdrop so foreground Darkest Dungeon fighters pop with crisp contrast!
+                bgSr.color = new Color(0.76f, 0.72f, 0.74f, 1f);
+                // Scale generously so 16:9 parallax never reveals screen borders even at max zoom-out
+                float worldW = 46f;
+                float scale = worldW / (bgTex.width / 100f);
+                bgGo.transform.localScale = new Vector3(scale, scale, 1f);
+                parallaxBgBase = new Vector3(0f, 5.4f, 6.0f);
+                bgGo.transform.localPosition = parallaxBgBase;
+                parallaxBg = bgGo.transform;
+            }
+            else
+            {
+                BuildBackdrop(new Color(0.04f, 0.02f, 0.03f), new Color(0.14f, 0.04f, 0.05f), new Color(0.22f, 0.08f, 0.05f));
             }
 
+            // 2. Gothic Stone Floor & 5 Elevated Gargoyle Stone Bridge Platforms (pure 2D sprites!)
+            Sprite stoneSpr = null;
+            if (platTex)
+            {
+                platTex.filterMode = FilterMode.Bilinear;
+                platTex.wrapMode = TextureWrapMode.Clamp;
+                // Pivot at top-center (y = 0.94) so physics surface y=0.0 matches top stone flags cleanly!
+                stoneSpr = Sprite.Create(platTex, new Rect(0, 0, platTex.width, platTex.height), new Vector2(0.5f, 0.92f), 100f);
+            }
+
+            // Dark subterranean foundation under the floor flagstones
+            var foundationMat = SmashRig.MakeTransparentMat(new Color(0.05f, 0.04f, 0.045f, 1f), Color.black);
+            var fGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            fGo.name = "CathedralFoundation2D";
+            Destroy(fGo.GetComponent<Collider>());
+            fGo.transform.SetParent(transform, false);
+            fGo.transform.localPosition = new Vector3(0f, -6.4f, 0.45f);
+            fGo.transform.localScale = new Vector3(HalfWidth * 2f + 16f, 12.2f, 1f);
+            var fr = fGo.GetComponent<Renderer>();
+            fr.sharedMaterial = foundationMat;
+            fr.shadowCastingMode = ShadowCastingMode.Off;
+
+            if (stoneSpr)
+            {
+                // Tile floor across [-HalfWidth - 2 .. +HalfWidth + 2] using 4 overlapping stone bridge spans
+                float tileW = (HalfWidth * 2f + 4f) / 4f;
+                float nativeW = platTex.width / 100f;
+                float sx = tileW / nativeW;
+                for (int i = 0; i < 4; i++)
+                {
+                    float cx = -(HalfWidth + 2f) + tileW * (i + 0.5f);
+                    var go = new GameObject("StoneFloor_" + i);
+                    go.transform.SetParent(transform, false);
+                    go.transform.localPosition = new Vector3(cx, 0.08f, 0.20f);
+                    go.transform.localScale = new Vector3(sx * 1.02f, sx * 0.92f, 1f);
+                    var sr = go.AddComponent<SpriteRenderer>();
+                    sr.sprite = stoneSpr;
+                    sr.sortingOrder = 2;
+                    sr.color = new Color(0.88f, 0.84f, 0.82f, 1f);
+                }
+
+                // 5 Multi-Tier Gothic Stone Bridge Platforms!
+                AddGothicPlatform2D(-10.5f, 2.85f, 3.3f, stoneSpr);
+                AddGothicPlatform2D(10.5f, 2.85f, 3.3f, stoneSpr);
+                AddGothicPlatform2D(-4.6f, 5.55f, 2.9f, stoneSpr);
+                AddGothicPlatform2D(4.6f, 5.55f, 2.9f, stoneSpr);
+                AddGothicPlatform2D(0.0f, 8.45f, 3.4f, stoneSpr);
+            }
+            else
+            {
+                var mStone = SmashRig.MakeMat(new Color(0.18f, 0.16f, 0.17f), 0.1f, 0.25f);
+                var mBlood = SmashRig.MakeMat(new Color(0.45f, 0.06f, 0.06f), 0.1f, 0.4f);
+                Box("Floor", new Vector3(0f, -0.45f, 0f), new Vector3(HalfWidth * 2f + 2f, 0.9f, 2f), mStone);
+                AddPlatform(-10.5f, 2.85f, 3.3f, 0f, 0f, 0f, mStone, mBlood);
+                AddPlatform(10.5f, 2.85f, 3.3f, 0f, 0f, 0f, mStone, mBlood);
+                AddPlatform(-4.6f, 5.55f, 2.9f, 0f, 0f, 0f, mStone, mBlood);
+                AddPlatform(4.6f, 5.55f, 2.9f, 0f, 0f, 0f, mStone, mBlood);
+                AddPlatform(0.0f, 8.45f, 3.4f, 0f, 0f, 0f, mStone, mBlood);
+            }
+
+            // 3. Wrought-Iron Spiked Gothic Boundary Columns at +/-HalfWidth (replacing sci-fi hex walls!)
+            var mIron = SmashRig.MakeMat(new Color(0.10f, 0.09f, 0.10f), 0.65f, 0.35f);
+            var mCrimsonGlow = SmashRig.MakeMat(new Color(0.68f, 0.08f, 0.06f), 0.1f, 0.3f, new Color(0.75f, 0.10f, 0.05f) * 1.4f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float wx = side * (HalfWidth + 0.55f);
+                Box("IronPillar_" + side, new Vector3(wx, CeilingY * 0.5f, 0.15f), new Vector3(0.95f, CeilingY + 2f, 0.6f), mIron);
+                Box("BloodTrim_" + side, new Vector3(wx - side * 0.48f, CeilingY * 0.5f, 0.10f), new Vector3(0.12f, CeilingY, 0.25f), mCrimsonGlow);
+            }
+
+            // 4. Flickering Cathedral Brazier Firelight Halos + Drifting Ash / Embers
+            SpawnGothicTorchGlow(new Vector3(-11.8f, 3.6f, 2.0f), new Color(1.0f, 0.45f, 0.12f, 0.34f));
+            SpawnGothicTorchGlow(new Vector3(11.8f, 3.6f, 2.0f), new Color(1.0f, 0.45f, 0.12f, 0.34f));
+            SpawnGothicTorchGlow(new Vector3(-5.8f, 2.5f, 2.5f), new Color(0.95f, 0.35f, 0.10f, 0.28f));
+            SpawnGothicTorchGlow(new Vector3(5.8f, 2.5f, 2.5f), new Color(0.95f, 0.35f, 0.10f, 0.28f));
+            SpawnCathedralAshParticles();
+
             AddSpawns(11.5f, 4.5f, 2.95f);
-            SetupLighting(new Color(0.95f, 0.96f, 1f), 1.48f, new Color(0.14f, 0.72f, 1f), new Color(1f, 0.32f, 0.65f));
+            SetupLighting(new Color(0.95f, 0.86f, 0.78f), 1.35f, new Color(0.88f, 0.24f, 0.12f), new Color(0.55f, 0.32f, 0.26f));
+        }
+
+        void AddGothicPlatform2D(float x, float y, float halfW, Sprite stoneSpr)
+        {
+            var go = new GameObject($"GothicPlatform_{x:F1}_{y:F1}");
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(x, y + 0.04f, 0.18f);
+            float nativeW = stoneSpr.bounds.size.x;
+            float sx = (halfW * 2.08f) / Mathf.Max(0.1f, nativeW);
+            go.transform.localScale = new Vector3(sx, Mathf.Clamp(sx * 1.05f, 0.42f, 0.65f), 1f);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = stoneSpr;
+            sr.sortingOrder = 3;
+            sr.color = new Color(0.92f, 0.88f, 0.86f, 1f);
+
+            Platforms.Add(new SmashPlatform
+            {
+                baseX = x,
+                y = y,
+                halfW = halfW,
+                visual = go.transform,
+            });
+        }
+
+        void SpawnGothicTorchGlow(Vector3 pos, Color col)
+        {
+            int s = 64;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+            var px = new Color[s * s];
+            for (int y = 0; y < s; y++)
+            {
+                float ny = (y / (float)(s - 1)) * 2f - 1f;
+                for (int x = 0; x < s; x++)
+                {
+                    float nx = (x / (float)(s - 1)) * 2f - 1f;
+                    float d = Mathf.Clamp01(1f - Mathf.Sqrt(nx * nx + ny * ny));
+                    px[y * s + x] = new Color(1f, 0.82f, 0.55f, d * d * d);
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            var spr = Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f), s);
+
+            var go = new GameObject("TorchGlow2D");
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = pos;
+            go.transform.localScale = Vector3.one * 3.6f;
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = spr;
+            sr.color = col;
+            sr.sortingOrder = -20;
+            torchGlows.Add(sr);
+        }
+
+        void SpawnCathedralAshParticles()
+        {
+            var go = new GameObject("CathedralAshEmbers");
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(0f, 5.5f, -0.5f);
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(4.5f, 8.0f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.4f, 1.4f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.16f);
+            main.maxParticles = 90;
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.95f, 0.38f, 0.12f, 0.78f),
+                new Color(0.55f, 0.48f, 0.45f, 0.52f));
+            main.gravityModifier = -0.04f;
+
+            var em = ps.emission;
+            em.rateOverTime = 14f;
+
+            var sh = ps.shape;
+            sh.shapeType = ParticleSystemShapeType.Box;
+            sh.scale = new Vector3(HalfWidth * 2f, 11f, 1f);
+
+            var rend = go.GetComponent<ParticleSystemRenderer>();
+            var pMat = new Material(Shader.Find("Sprites/Default"));
+            int psSize = 32;
+            var pTex = new Texture2D(psSize, psSize, TextureFormat.RGBA32, false);
+            var pPx = new Color[psSize * psSize];
+            for (int py = 0; py < psSize; py++)
+            {
+                float ny = (py / (float)(psSize - 1)) * 2f - 1f;
+                for (int px = 0; px < psSize; px++)
+                {
+                    float nx = (px / (float)(psSize - 1)) * 2f - 1f;
+                    float a = Mathf.Clamp01(1f - Mathf.Sqrt(nx * nx + ny * ny));
+                    pPx[py * psSize + px] = new Color(1f, 1f, 1f, a * a);
+                }
+            }
+            pTex.SetPixels(pPx);
+            pTex.Apply();
+            pMat.mainTexture = pTex;
+            rend.material = pMat;
+            rend.sortingOrder = 30;
         }
 
         // ================================================================== ARENA 2: SKY TEMPLE (Expanded Vertical Pagoda)
